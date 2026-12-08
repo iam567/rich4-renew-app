@@ -17,7 +17,7 @@ import { esc, openScene, type Scene } from './place-scene';
 import { chipMode, fmtMoney } from '../finale';
 import { audio, Sfx } from '../audio';
 import { ASSETS } from '../assets';
-import { cardHtml, deckBack, DECKS, diceHtml, PROP_VARS, resultHold, seatLocal, UI_VARS, useDeck, type Deck } from './casino';
+import { cardHtml, deckBack, deckBackVar, DECKS, diceHtml, PROP_VARS, resultHold, seatLocal, UI_VARS, useDeck, type Deck } from './casino';
 import * as S from '../../core/modules/slot5';
 import { RouletteWheel, revealHtml, revealSound } from './roulette-wheel';
 import { congrats, preloadSlot, SlotShow, symImg, tierName, tierOf } from './slot-show';
@@ -115,7 +115,7 @@ class SquarePage {
       <div class="sq-main"></div><div class="sq-foot"></div><div class="sq-dim"></div>
       ${this.caption ? `<div class="sq-caption">${esc(this.caption)}</div>` : ''}
       ${this.banner ? `<div class="sq-banner ${this.banner.cls}"><b>${esc(this.banner.title)}</b><strong>${esc(this.banner.amount)}</strong><small>${esc(this.banner.note)}</small>${seatLocal.mine(a.p, this.ctx.game) ? '<em class="cs-tapnext">點一下繼續</em>' : ''}</div>` : ''}`);
-    root.setAttribute('style', `${root.getAttribute('style') ?? ''};${PROP_VARS};${UI_VARS};--p-card-back:url('${deckBack(this.deck)}')`);
+    root.setAttribute('style', `${root.getAttribute('style') ?? ''};${PROP_VARS};${UI_VARS};--p-card-back:${deckBackVar(this.deck)}`);
     const main = root.querySelector<HTMLElement>('.sq-main')!, foot = root.querySelector<HTMLElement>('.sq-foot')!;
     if (k === 'roulette') this.drawRoulette(main);
     else if (k === 'sicbo') this.drawSicbo(main);

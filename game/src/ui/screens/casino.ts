@@ -17,7 +17,7 @@ import { chipMode, fmtMoney } from '../finale';
 /** Money as shown here: chips in the finale (19 §2), else 元 (no unit). */
 const money = (n: number) => fmtMoney(n, false);
 import { audio, Sfx } from '../audio';
-import { ASSETS } from '../assets';
+import { ASSETS, cssUrl as pageUrl } from '../assets';
 import { hallSeen } from '../casino-sprite';
 import './casino.css';
 import './casino-lux.css';
@@ -57,6 +57,8 @@ const ART: Record<string, string> = {
   blackjack: `${ASSETS}/maps/remake/casino/blackjack.webp`, baccarat: `${ASSETS}/maps/remake/casino/baccarat.webp`,
   holdem: `${ASSETS}/maps/remake/casino/holdem.webp`, sicbo: `${ASSETS}/maps/remake/casino/sicbo.webp`,
 };
+/** ui/assets.ts cssUrl (the tests load this file without a page). */
+const cssUrl = (src: string) => (typeof document === 'undefined' ? `url('${src}')` : pageUrl(src));
 /** The luxury hall's pictures (大富翁城 重做, tools/tycoon-art/casino_room.py): tables from above, rooms, props. */
 const LUX_DIR = `${ASSETS}/maps/remake/casino/lux`;
 const LUX_ROOM = (g: C.CasinoGame) => `${LUX_DIR}/r-${g === 'roulette' || g === 'sicbo' ? 'lobby' : g}.webp`;
@@ -66,10 +68,15 @@ const PROP_NAMES = ['roulette-bowl', 'roulette-turret', 'roulette-ball', 'dice-c
 /** The luxury hall's photoreal props (casino_room.py props2) in place of the cartoon ones, where drawn. */
 const LUX_PROPS = new Set(['chip-blue', 'chip-red', 'chip-green', 'chip-purple', 'card-shoe', 'dice-cup', 'dice-plate', 'squeeze-frame', 'roulette-turret', 'roulette-ball']);
 const PROP = (n: string) => (LUX_PROPS.has(n) ? `${ASSETS}/maps/remake/casino/lux/p-${n}.webp` : `${ASSETS}/maps/remake/casino/props/${n}.webp`);
-/** The drawn UI parts (casino_room.py console / buttons) as CSS variables: --ui-btn-gold … (the paths follow the build's base). */
+/**
+ * The drawn UI parts (casino_room.py console / buttons) as CSS variables: --ui-btn-gold …
+ * Every picture handed to the stylesheets through a variable goes through cssUrl (ui/assets.ts): in the app the bundled
+ * CSS sits in assets/, and a relative address in a variable is read from there — 1.4.0's cards were plain white, its
+ * chips, card backs and drawn buttons missing, in every installed app (issue #185; the browser preview was fine).
+ */
 export const UI_VARS = ['btn-gold', 'btn-red', 'btn-black', 'btn-off', 'btn-dark', 'btn-green', 'spin', 'bet-plate', 'minus', 'plus']
-  .map(n => `--ui-${n}:url('${ASSETS}/maps/remake/casino/lux/ui-${n}.webp')`).join(';');
-export const PROP_VARS = PROP_NAMES.map(n => `--p-${n}:url('${PROP(n)}')`).join(';');
+  .map(n => `--ui-${n}:${cssUrl(`${ASSETS}/maps/remake/casino/lux/ui-${n}.webp`)}`).join(';');
+export const PROP_VARS = PROP_NAMES.map(n => `--p-${n}:${cssUrl(PROP(n))}`).join(';');
 /** The halls' plates (the build picker's strip, tools/tycoon-art/casino.py): maps/remake/casino/plate-<type>.webp. */
 export const PLATE = (type: number) => `${ASSETS}/maps/remake/casino/plate-${type}.webp`;
 const TYPE_OF: Record<C.CasinoGame, number> = { roulette: 5, blackjack: 6, baccarat: 7, holdem: 8, sicbo: 9, zjh: 9, niuniu: 5 };
@@ -154,6 +161,8 @@ let deckNow: Deck = 'blackjack';
 /** Another screen's cards from a deck (大富翁城's 比大小 square, casino-square.ts). */
 export function useDeck(d: Deck) { deckNow = d; }
 export const deckBack = (d: Deck) => `${DECK_DIR(d)}/back.webp`;
+/** The same as a CSS variable's value (--p-card-back). */
+export const deckBackVar = (d: Deck) => cssUrl(deckBack(d));
 
 /** A playing card (CSS); `back` shows the back. */
 export function cardHtml(c: number | null, cls = '', i = 0): string {
@@ -161,7 +170,7 @@ export function cardHtml(c: number | null, cls = '', i = 0): string {
   if (c === null || c < 0) return `<div class="cs-card back ${cls}" ${st}><i></i></div>`;
   const r = RANK[C.rank(c)], s = SUIT[C.suit(c)];
   // the deck's printed card (the index letters stay underneath for an engine without the pictures)
-  return `<div class="cs-card img ${SUIT_RED(c) ? 'red' : ''} ${cls}" style="--i:${i};--face:url('${DECK_DIR(deckNow)}/${CARD_FILE(c)}.webp')"><b>${r}</b><s>${s}</s><em>${s}</em></div>`;
+  return `<div class="cs-card img ${SUIT_RED(c) ? 'red' : ''} ${cls}" style="--i:${i};--face:${cssUrl(`${DECK_DIR(deckNow)}/${CARD_FILE(c)}.webp`)}"><b>${r}</b><s>${s}</s><em>${s}</em></div>`;
 }
 
 const name = (ctx: ScreenContext, p: number) => playerName(ctx.game.players[p]);
@@ -297,7 +306,7 @@ class CasinoPage {
     const root = s.box(`cs-root lux ${s.portrait ? 'por' : 'land'} ph-${this.phase} g-${this.game}`, 0, 0, s.w, s.h,
       `<div class="cs-bg" style="background-image:url('${bg}')"><i style="background-image:url('${lux}')"></i></div><div class="cs-head">${this.head()}</div><div class="cs-main"></div>`);
     deckNow = DECK_OF[this.game] ?? 'blackjack';
-    root.setAttribute('style', `${root.getAttribute('style') ?? ''};${PROP_VARS};${UI_VARS};--p-card-back:url('${DECK_DIR(deckNow)}/back.webp');--lux-felt:url('${LUX_DIR}/t-${this.game}.webp')`);
+    root.setAttribute('style', `${root.getAttribute('style') ?? ''};${PROP_VARS};${UI_VARS};--p-card-back:${deckBackVar(deckNow)};--lux-felt:${cssUrl(`${LUX_DIR}/t-${this.game}.webp`)}`);
     const main = root.querySelector<HTMLElement>('.cs-main')!;
     // (a squeeze's heartbeat, once as it starts)
     if (this.squeezing && this.squeezeSound !== this.squeezing + this.table.dealer.length + this.table.player.length) { this.squeezeSound = this.squeezing + this.table.dealer.length + this.table.player.length; casinoSfx.squeeze(1600); }
