@@ -271,6 +271,8 @@ export class ShengshiRules implements MapRules {
   get noBlackMarket(): boolean { return !!this.sea && this.g.players.filter(q => !q.bankrupt).every(q => this.atSea(q)); }
   /** …and no 「上市公司分紅」 table on the 15th then (the user 2026-12-08): nobody out there trades shares; a share held from the city is still paid. */
   get quietDividends(): boolean { return this.noBlackMarket; }
+  /** …and no bank report on the 1st then (the user 2026-12-08): the computers' ships carry all their money, their deposits read 0. */
+  get quietMonth(): boolean { return this.noBlackMarket; }
   /** …and no 物價指數 (the sea's rule). */
   get noPriceIndex(): boolean { return this.noBlackMarket; }
 

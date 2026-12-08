@@ -66,6 +66,9 @@ export const CHANGES: readonly Change[] = [
   // issue #176 (「人機別總把現金都存進銀行」): a lot is paid for in cash, and a computer kept 15% of its money in the
   // pocket — on a map of dear lots it bought nothing; its cash now covers the dearest lot it would buy (smart-ai.ts atm)
   { id: 'ai-buy-cash', since: '1.4.0', name: '電腦去提款機會留夠買地的現金' },
+  // the user 2026-12-08: at sea the first of the month's bank report listed 0 for every computer (a ship carries its
+  // money) — not shown there any more; the interest is paid as before (core/game.ts MapRules.quietMonth)
+  { id: 'sea-quiet-month', since: '1.4.2', name: '盛世起航：每月一號不再彈出銀行結算' },
 ];
 
 /** Compares two versions part by part as numbers (1.0.1.5 < 1.2.0 < 1.2.10); a missing part is 0. */

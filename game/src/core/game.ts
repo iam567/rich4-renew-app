@@ -159,6 +159,12 @@ export interface MapRules {
   readonly noBlackMarket?: boolean;
   /** The 15th's 「上市公司分紅」 table is not shown (盛世起航 with every ship at sea: nobody trades shares out there); what is due is still paid. */
   readonly quietDividends?: boolean;
+  /**
+   * The first of the month's bank report is not shown (盛世起航 at sea, the user 2026-12-08: 「為什麼每個月這個排行榜它其他的玩家都是零呢？…
+   * 把排行榜去掉吧，我感覺沒啥意義」 — a computer's ship carries all its money aboard, so every deposit but the player's own read 0):
+   * the 10% is still paid, a player with a deposit is told in a line.
+   */
+  readonly quietMonth?: boolean;
   /** No 物價指數 here: it stays 1 (盛世起航 at sea, the user 2026-12-08: 「整個地圖 沒有物價指數，把物價指數去掉」) and is not shown. */
   readonly noPriceIndex?: boolean;
   /** A bankrupt player's halls stay built and ownerless — whoever lands there may buy one — nothing auctioned (大富翁城, the user 2026-11-26). */
@@ -1286,7 +1292,10 @@ export class Game {
       const rows = this.living().map(p => ({ p: p.id, character: p.character, bank: p.bank, loan: p.loan !== 0, interest: p.loan ? 0 : Math.trunc(p.bank * 0.1) }));
       for (const p of this.players) if (p.whoPlays && p.loan === 0) p.bank = Math.trunc(p.bank * 1.1);
       // 大富翁城 (chips only, 19 §9): no deposits, so no bank settlement to show.
-      if (!this.rules?.chipsOnly) yield { t: 'fx', kind: 'month-report', data: this.monthReport(rows) as unknown as Record<string, unknown> };
+      if (this.rules?.quietMonth && ruleOn(this.settings.level, 'sea-quiet-month')) {
+        // 盛世起航 at sea (MapRules.quietMonth): no report screen; whoever has a deposit is told what it earned
+        for (const r of rows) if (r.interest > 0 && this.players[r.p].human) yield { t: 'say', p: r.p, text: `錢莊結息：存款 ${r.bank.toLocaleString('en-US')} 元，加發利息 ${r.interest.toLocaleString('en-US')} 元` };
+      } else if (!this.rules?.chipsOnly) yield { t: 'fx', kind: 'month-report', data: this.monthReport(rows) as unknown as Record<string, unknown> };
       for (const p of this.players) { p.monthLoss = 0; p.monthGain = 0; p.monthBadDays = 0; }
       yield* this.objects.monthly();
       if (!this.noMarket) yield* this.blackMarket.monthly();

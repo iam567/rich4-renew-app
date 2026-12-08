@@ -623,4 +623,31 @@ describe.skipIf(!have)('盛世起航: 南京城 and the 航海圖 as one game', 
     expect(rules(old).quietDividends).toBe(false); expect(rules(old).noPriceIndex).toBe(false);
     expect(fx(old)).toBe(1);
   });
+
+  it.skipIf(!have)('with every ship at sea the 1st shows no bank report (the user 2026-12-08: the computers keep no deposit, the list read 0 for all but the player); the 10% is paid and the player told', () => {
+    const settle = (g: Game) => run((g as unknown as { dailySettlement(): Flow }).dailySettlement()).steps;
+    const report = (steps: { t?: string; kind?: string }[]) => steps.filter(x => x.t === 'fx' && x.kind === 'month-report').length;
+    const g = seaGame(7, true), p = g.players[0];
+    for (const x of g.players) { x.placed = true; x.whoPlays = 1; }
+    g.date = pack(2026, 12, 31);
+    p.bank = 100000; g.players[1].bank = 0; g.players[2].human = false; g.players[2].bank = 3000; g.players[3].bank = 0;
+    expect(rules(g).quietMonth).toBe(true);
+    const steps = settle(g);
+    expect(report(steps)).toBe(0);
+    expect(p.bank).toBe(110000);
+    expect(g.players[2].bank).toBe(3300);
+    const told = steps.filter(x => x.t === 'say' && String((x as { text?: string }).text).startsWith('錢莊結息'));
+    expect(told.map(x => (x as { p?: number }).p)).toEqual([0]); // (a computer is not told, nor a player without a deposit)
+    expect((told[0] as { text: string }).text).toBe('錢莊結息：存款 100,000 元，加發利息 10,000 元');
+    // a room with a 1.4.1 phone plays 1.4.1's rules: the report as before
+    const old = seaGame(7, true);
+    for (const x of old.players) { x.placed = true; x.whoPlays = 1; }
+    old.settings.level = '1.4.1'; old.date = pack(2026, 12, 31);
+    expect(report(settle(old))).toBe(1);
+    // somebody still in the city (a game from before 2026-12-07): the report as ever
+    const city = newGame(7, true);
+    city.date = pack(2026, 12, 31);
+    expect(rules(city).quietMonth).toBe(false);
+    expect(report(settle(city))).toBe(1);
+  });
 });

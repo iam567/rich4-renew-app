@@ -230,6 +230,8 @@ export class ShengshiSeaRules implements MapRules {
   readonly noBlackMarket = true;
   /** …and no 「上市公司分紅」 table on the 15th (the user 2026-12-08). */
   readonly quietDividends = true;
+  /** …and no bank report on the 1st (the user 2026-12-08: the computers' ships keep no deposit, the list read 0 for all but the player). */
+  readonly quietMonth = true;
   /** The sea has no 物價指數 (the user 2026-12-08: 「整個地圖 沒有物價指數，把物價指數去掉」): Game keeps it at 1, the screen does not show it. */
   readonly noPriceIndex = true;
   s: SeaState;
