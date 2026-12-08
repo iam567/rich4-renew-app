@@ -7,7 +7,8 @@
  * 🏨 旅館, 💤 冬眠, with the days left. A small arrow tucks the column into the edge and brings it back (kept).
  */
 const FOLD_KEY = 'rich4.rt.rankFolded';
-export interface RankPerson { id: number; face: string; color: string }
+/** `side`: 協同作戰 (Game.coop) — 'h' the players' side, 'c' the computers'. */
+export interface RankPerson { id: number; face: string; color: string; side?: 'h' | 'c' }
 
 /** 123,456 → 12.3萬; 123,456,789 → 1.23億. */
 export function shortMoney(n: number): string {
@@ -24,6 +25,8 @@ interface Row { el: HTMLElement; rank: HTMLElement; money: HTMLElement; tag: HTM
 export class RtRank {
   readonly el = document.createElement('div');
   private readonly rows = new Map<number, Row>();
+  /** 協同作戰: the two sides' 總資產 at the top (setTeams). */
+  private teamsEl: HTMLElement | null = null;
 
   constructor(parent: HTMLElement, me: number, people: RankPerson[]) {
     this.el.className = 'rt-rank';
@@ -42,13 +45,25 @@ export class RtRank {
     fold(folded);
     for (const p of people) {
       const el = document.createElement('div');
-      el.className = `rt-rk${p.id === me ? ' me' : ''}`;
+      el.className = `rt-rk${p.id === me ? ' me' : ''}${p.side ? ` side-${p.side}` : ''}`;
       el.style.setProperty('--c', p.color);
       el.innerHTML = `<i></i><span class="rt-face"><img src="${p.face}" alt=""><u hidden></u></span><b></b>`;
       this.el.append(el);
       this.rows.set(p.id, { el, rank: el.querySelector('i')!, money: el.querySelector('b')!, tag: el.querySelector('u')!, was: null, text: '' });
     }
+    if (people.some(p => p.side)) {
+      this.teamsEl = document.createElement('div');
+      this.teamsEl.className = 'rt-teams';
+      this.el.append(this.teamsEl);
+    }
     parent.append(this.el);
+  }
+
+  /** 協同作戰: the players' and the computers' 總資產 together (who wins at the day limit). */
+  setTeams(humans: number, cpus: number) {
+    if (!this.teamsEl) return;
+    const html = `<span class="h">玩家隊 ${shortMoney(humans)}</span><span class="c">電腦隊 ${shortMoney(cpus)}</span>`;
+    if (this.teamsEl.innerHTML !== html) this.teamsEl.innerHTML = html;
   }
 
   /** Each player's total assets (the order), cash, deposit, whether out of the game, and where held (icon, days). */

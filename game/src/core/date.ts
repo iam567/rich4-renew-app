@@ -59,9 +59,29 @@ export const format = (d: PackedDate) => `${year(d)}/${month(d)}/${day(d)}`;
  * through Intl's Chinese calendar.
  */
 export function lunarNewYearEve(d: PackedDate): boolean {
+  // (up to 1.3.x only — see lunarEve: the devices' calendars do not agree, some have none)
   try {
     const f = new Intl.DateTimeFormat('en-u-ca-chinese', { month: 'numeric', day: 'numeric', timeZone: 'UTC' });
     const t = addDays(d, 1), parts = f.formatToParts(new Date(Date.UTC(year(t), month(t) - 1, day(t))));
     return parts.find(p => p.type === 'month')?.value === '1' && parts.find(p => p.type === 'day')?.value === '1';
   } catch { return false; }
+}
+
+/**
+ * The lunar new year's day of 1901–2100, one letter a year: days after January 20 in base 36 (from ICU's Chinese
+ * calendar; 2027 put right by hand — February 6 as the almanac has it, where ICU says the 7th).
+ */
+const LUNAR_NEW_YEAR = 'uj9rf5od2lath6pe3mcvj8rg4od3lash6pf4mbuj7qg5od2l9sh7pf4nbtj8qg5od1kash7qe3mbti8rg5odvk9sh7qf3lbui8rg4nc2k9ti6pe3lbuj8rg5nc2l9sh6od3mbuj8qf4nc2lash6pd3mcuj8qf4nd1k9sg6pe3mbui7qg4nd2k9sh6pe4lati7qg5nc1k';
+
+/**
+ * 除夕 by the table (from 1.4.0, compat 'lunar-table'): the same on every device. lunarNewYearEve asks the device's own
+ * calendar, and the devices do not agree — some have no Chinese calendar (never a 除夕), some put 2027's a day
+ * earlier — so 武俠's gift fell on different days, 派對's phones parted there and 排行榜's replay did not follow
+ * (2026-12-06: 20 honest records of that map).
+ */
+export function lunarEve(d: PackedDate): boolean {
+  const t = addDays(d, 1), c = LUNAR_NEW_YEAR[year(t) - 1901];
+  if (!c) return false;
+  const n = new Date(Date.UTC(year(t), 0, 20 + parseInt(c, 36)));
+  return month(t) === n.getUTCMonth() + 1 && day(t) === n.getUTCDate();
 }

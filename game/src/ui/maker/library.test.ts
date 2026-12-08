@@ -96,6 +96,12 @@ describe.skipIf(!existsSync(sample))('微調 and the win', () => {
     expect(playHash(m)).not.toBe(h);
     expect(serverHash(JSON.parse(JSON.stringify(savedForm(m))))).toBe(playHash(m));
     delete m.switches;
+    const h2 = playHash(m);
+    m.plots = [1, 2, 5, 6, 9];                                           // 大型用地's five: a change, the same on the server
+    expect(playHash(m)).not.toBe(h2);
+    expect(serverHash(JSON.parse(JSON.stringify(savedForm(m))))).toBe(playHash(m));
+    delete m.plots;
+    expect(playHash(m)).toBe(h2);
     m.nodes[0].cx += 0.3;
     expect(playHash(m)).not.toBe(h);
   });

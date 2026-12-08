@@ -76,7 +76,8 @@ export function* playReward(g: Game, p: Player, seq: number, test?: string, test
   const card = (test && rewardById.get(test)) || drawn, grade = testGrade ?? drawnGrade, n = card.amount[grade];
   // The draw's backs (presentation): the ten shuffled, and the one it stops on, a back of the card's grade.
   const backs = some([...GRADE_BACKS], GRADE_BACKS.length, rnd), at = pick(backs.map((b, i) => (b === grade ? i : -1)).filter(i => i >= 0));
-  const rivals = g.players.filter(q => q.id !== p.id && q.whoPlays && g.here(q));
+  // (協同作戰: the other side only — Game.teammates)
+  const rivals = g.players.filter(q => q.id !== p.id && q.whoPlays && g.here(q) && !g.teammates(p, q));
   yield { t: 'fx', kind: 'reward', p: p.id, data: { id: card.id, name: card.name, text: rewardDesc(g, card, grade), grade, backs, at } };
   const lines: ResultLine[] = [], refs: number[] = [];
   const PI = g.priceIndex;

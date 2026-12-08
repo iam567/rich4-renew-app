@@ -16,6 +16,8 @@ import { JiqingRules } from '../core/jiqing';
 import { KabukichoRules } from '../core/kabukicho';
 import { QingmingRules, DOCK_OPEN_DAY } from '../core/qingming';
 import { shopNameFor } from '../core/modules/kb-data';
+import { ShengshiSeaRules } from '../core/shengshi';
+import { SS_SHIP_FROM, ShengshiRules } from '../core/shengshi-voyage';
 
 export interface TimedStatus {
   /** Stable id (the strip keeps its place in the rotation by it). */
@@ -128,7 +130,7 @@ export function timedStatuses(g: Game, memo: StatusMemo = new StatusMemo()): Tim
 
   // ---- the game-wide ones
   const st = g.stocks;
-  if (st.restDays && !g.rules?.chipsOnly && !g.settings.mapRules?.noStocks) {
+  if (st.restDays && !g.rules?.chipsOnly && !g.facOff('noStocks')) {
     add({ key: 'stock-rest', text: '股市休市', left: counter('stock-rest', st.restDays, true), unit: '天' });
   }
   if (!g.rules?.chipsOnly) {
@@ -186,6 +188,17 @@ export function timedStatuses(g: Game, memo: StatusMemo = new StatusMemo()): Tim
     const guards = new Map<number, number>();
     for (const [, d] of Object.entries(s.guard ?? {})) if (d > 0) guards.set(d, (guards.get(d) ?? 0) + 1);
     for (const [d, n] of guards) add({ key: `qm-guard:${d}`, text: `${n}處房子 拆不掉炸不掉`, left: d, unit: '天' });
+  }
+  // 盛世起航 at sea (the user 2026-12-06: the 塘報 seen without putting in at a port): every 塘報 in force, what it does
+  // and the days left — the same list as the port desk's 收購價 page (ShengshiSeaRules.newsList).
+  if (g.rules instanceof ShengshiSeaRules) for (const [i, n] of g.rules.newsList().entries()) add({ key: `ss-news:${i}:${n.head}`, text: `塘報 ${n.note}`, left: n.days, unit: '天' });
+  // 盛世起航 in 南京城 (the user 2026-12-06: 「還剩幾天可以出海，這個狀態也應該加在…狀態欄裡面」): the days until the yard
+  // sells its ships; then, while it waits, the ship ready for 龍江船廠's 董事長
+  if (g.rules instanceof ShengshiRules && g.rules.sea) {
+    const left = SS_SHIP_FROM - g.daysElapsed;
+    // (only while somebody is still in the city: a game saved before 2026-12-07 — since then everyone starts at sea)
+    const rules = g.rules;
+    if (left > 0 && g.players.some(p => !p.bankrupt && !rules.atSea(p))) add({ key: 'ss-ship', text: '離龍江寶船廠開賣海船', left, unit: '天' });
   }
   memo.keep(keys);
   return out;

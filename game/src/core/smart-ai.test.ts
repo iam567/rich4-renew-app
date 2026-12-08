@@ -112,4 +112,21 @@ describe.skipIf(!have)('the smarter computer and the computer levels', () => {
       expect(s.aWealth).toBeGreaterThan(s.bWealth);
     }
   }, 120_000);
+  it('at the ATM the cash covers the dearest empty lot it would buy (issue #176); a room at 1.3.3 keeps the old 15%', () => {
+    for (const level of [undefined, '1.3.3']) {
+      const g = newGame(0, 3, { level: 2 }), p = g.players[2], PI = g.priceIndex;
+      if (level) g.settings.level = level;
+      p.cash = 0; p.bank = 400000 * PI;
+      for (const l of g.board.lands) l.owner = 1;
+      const lot = g.board.lands[5];
+      lot.owner = 0; lot.level = 0; lot.price = 90000;
+      g.smart.atm(p);
+      expect(p.cash + p.bank).toBe(400000 * PI);
+      expect(p.cash).toBe(level ? 50000 * PI : 90000 * PI);
+      // a lot beyond what it would spend (the reserve) is not saved for
+      lot.price = 399000; p.cash = 0; p.bank = 400000 * PI;
+      g.smart.atm(p);
+      expect(p.cash).toBe(50000 * PI);
+    }
+  });
 });

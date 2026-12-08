@@ -46,6 +46,16 @@ export interface Land {
 }
 
 export interface Facility {
+  /**
+   * Shown as this player's (id + 1) without being a property of theirs — 盛世起航's 沿岸村莊, found by a ship (seaView): the
+   * map's frame in their colour, their name in the bubble. `note`: the bubble's lines after that, in place of the building's.
+   */
+  heldBy?: number;
+  note?: string[];
+  /** A small tag drawn over the plot on the map (盛世起航: what the village's 村長 built — 「度假村★★」). */
+  tag?: string;
+  /** …and its picture before the words (a file under the remake's maps folder, without `.webp`). */
+  tagIcon?: string;
   id: number;
   x: number;
   y: number;
@@ -116,6 +126,15 @@ export interface Board {
    * 發配所 — core/changan.ts), from an editor-made map's `specials`.
    */
   specials?: Record<number, string>;
+  /** 盛世起航 · 航海圖 (core/shengshi.ts): the squares' identities by square id — a station's code or a village's 'V<n>'. */
+  seaKeys?: Record<number, string>;
+  /**
+   * 盛世起航, the two maps as one game (core/shengshi-voyage.ts mergeVoyage): 南京城's squares come first (ids 1..base),
+   * the 航海圖's follow (their ids + base). Absent on every other board.
+   */
+  voyage?: { base: number };
+  /** A part of a board shown by itself (the 航海圖's half of 盛世起航 on screen): its first square's id − 1. */
+  nodeBase?: number;
 }
 
 /**
@@ -158,6 +177,8 @@ export interface RawMap {
   levels?: BoardLevels;
   /** The map's own squares by square id (Board.specials). */
   specials?: Record<string, string>;
+  /** 盛世起航 · 航海圖: the squares' identities (Board.seaKeys). */
+  sea_keys?: Record<string, string>;
 }
 
 class Bytes {
@@ -224,6 +245,7 @@ export function parseBoard(raw: RawMap): Board {
   if (raw.stock_names?.length === 12) board.stockNames = [...raw.stock_names];
   if (raw.stock_group != null) board.stockGroup = (((raw.stock_group | 0) % 8) + 8) % 8;
   if (raw.specials) board.specials = Object.fromEntries(Object.entries(raw.specials).map(([k, v]) => [Number(k), v]));
+  if (raw.sea_keys) board.seaKeys = Object.fromEntries(Object.entries(raw.sea_keys).map(([k, v]) => [Number(k), v]));
   if (raw.levels) {
     const l = raw.levels;
     board.levels = { node: [...l.node], lands: [...l.lands], facilities: [...l.facilities], companies: [...l.companies],
@@ -239,7 +261,7 @@ export const worldSize = (board: Board) => board.size ?? 2304;
 export const levelOf = (board: Board, nodeId: number) => board.levels?.node[nodeId - 1] ?? 1;
 
 /** Records are 1-based in the original; lookups go through these helpers. */
-export const nodeById = (board: Board, id: number) => board.nodes[id - 1];
+export const nodeById = (board: Board, id: number) => board.nodes[id - 1 - (board.nodeBase ?? 0)];
 export const landOf = (board: Board, node: BoardNode) => (node.ref > 2000 && node.ref < 4000 ? board.lands[node.ref - 2001] : undefined);
 export const facilityOf = (board: Board, node: BoardNode) => (node.ref > 4000 && node.ref < 6000 ? board.facilities[node.ref - 4001] : undefined);
 export const companyOf = (board: Board, node: BoardNode) => (node.ref > 6000 && node.ref < 8000 ? board.companies[node.ref - 6001] : undefined);

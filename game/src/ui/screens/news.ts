@@ -2,7 +2,7 @@
  * News and fate boards (docs/rules/09 §6.6): Panel#66 frame 0 (NEWS, cyan) / 1 (fate, magenta) covering the
  * map view, the picture in the white frame at (25,44), the news title by category at (24,8) and the text
  * below (news from y 310, fate from y 330). The original keeps news 2.4 s and fate 1.6 s + 0.8 s, a click skips;
- * here a board stays at least 3 s at any game speed (and while its line is spoken) so it can be read, and a
+ * here a board stays at least 4 s (the user 2026-12-07: 「改成4秒自動消失…文字太多了」; 3 s before) at any game speed (and while its line is spoken) so it can be read, and a
  * double tap closes it (a single tap does nothing, so it is not dismissed by accident). Laid out on the
  * original 440×480 canvas and scaled to fit the map view.
  */
@@ -38,7 +38,7 @@ const FATE_PICS = [
 export const fatePicture = (t: number, map: number) => FATE_PICS[t < 33 ? t : t + 4 * (map & 3)] ?? 0;
 
 /** A board stays this long at least, whatever the game speed; two taps this close together close it. */
-const MIN_SHOW_MS = 3000, DOUBLE_TAP_MS = 400, ARM_MS = 1500;
+const MIN_SHOW_MS = 4000, DOUBLE_TAP_MS = 400, ARM_MS = 1500;
 
 function show(ctx: ScreenContext, fx: Fx, kind: 'news' | 'fate'): Promise<void> {
   const id = Number(fx.data?.id ?? -1);
@@ -47,11 +47,11 @@ function show(ctx: ScreenContext, fx: Fx, kind: 'news' | 'fate'): Promise<void> 
   const picId = id < 0 ? 0 : kind === 'news' ? newsPicture(id) : fatePicture(id, ctx.game.mapSlot);
   // 大富豪模式 local events (docs/rules/18) bring their own picture and the city's name.
   const local = regionalPicture(fx.data);
-  const pic = local ? { src: local.src } : picId ? ctx.bank.art('Data', picId) : null;
+  const pic = local ? { src: local.src } : picId ? ctx.bank.art('Data', picId) : null; // (a local picture not drawn yet leaves the plain frame: onerror below)
   const p = fx.p !== undefined ? ctx.game.players[fx.p] : undefined;
   const ch = p ? CHARACTERS[p.character] : undefined;
   const face = ch ? ctx.bank.art('Data', 2, ch.id) : null;
-  const title = kind === 'news' ? String(fx.data?.category ?? '新聞快報') : '命運';
+  const title = kind === 'news' ? String(fx.data?.category ?? '新聞快報') : String(fx.data?.title ?? '命運');   // (盛世起航's 遭遇 squares name their own board)
   // The players a news entry concerns, with their faces (and sums) down the right side as the original draws
   // them (news.asm fcn_004562a5 at x 390 from y 328).
   let faces = (Array.isArray(fx.data?.faces) ? fx.data.faces as BoardFace[] : []).filter(f => ctx.game.players[f.p]);
@@ -71,7 +71,7 @@ function show(ctx: ScreenContext, fx: Fx, kind: 'news' | 'fate'): Promise<void> 
       <div class="nw-title">${esc(title)}</div>
       ${kind === 'news' ? '<div class="nw-live"><i></i>NEWS</div>' : ''}
       ${ch ? `<div class="nw-who" style="--c:#${ch.color.toString(16).padStart(6, '0')}"><span>${face ? `<img src="${face.src}" alt="">` : ''}</span>${esc(playerName(p))}</div>` : ''}
-      <div class="nw-pic">${pic ? `<img src="${pic.src}" alt="">` : ''}${local?.city ? `<span class="nw-city">${esc(local.city)}</span>` : ''}</div>
+      <div class="nw-pic">${pic ? `<img src="${pic.src}" alt=""${local ? ' onerror="this.remove()"' : ''}>` : ''}${local?.city ? `<span class="nw-city">${esc(local.city)}</span>` : ''}</div>
       <div class="nw-text${faces.length ? ' with-faces' : ''}"><div>${body(text)}</div></div>
       ${faces.length ? `<div class="nw-faces${many ? ` many c${faces.length <= 6 ? 3 : 4}` : ''}">${facesHtml}</div>` : ''}
       <div class="nw-tap">雙擊關閉</div>
@@ -117,7 +117,7 @@ function show(ctx: ScreenContext, fx: Fx, kind: 'news' | 'fate'): Promise<void> 
     }
   } else shrink();
   // The board's text is voiced ('#0149'…: news 149 + n, fate 185 + t); it stays while the line is spoken and
-  // at least 3 s; a double tap ends both.
+  // at least 4 s; a double tap ends both.
   const spoken = audio.voice(boardVoice(kind, id, ctx.game.mapSlot));
   return new Promise(resolve => {
     let done = false, timeUp = false, said = false;

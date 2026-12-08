@@ -233,6 +233,7 @@ export class StockScreen {
 
   private prices(): string {
     const rows = this.st.stocks.map((s, i) => {
+      if (this.game.banned('stocks', i)) return '';   // 自訂規則: not in this game
       const h = this.st.holdings[this.p][i], c = this.company(i);
       const cls = this.trendClass(s), diff = s.price - s.prevClose;
       return `<tr class="${cls}${i === this.selected ? ' sel' : ''}" data-a="row" data-v="${i}">
@@ -263,6 +264,7 @@ export class StockScreen {
     const pager = pages > 1 ? `<div class="fl-pager stk-hpager"><button type="button" class="fl-prev" data-a="hpage" data-v="-1"${page ? '' : ' disabled'} aria-label="上一頁">‹</button>
       <span class="fl-num">${page + 1} / ${pages}</span><button type="button" class="fl-next" data-a="hpage" data-v="1"${page < pages - 1 ? '' : ' disabled'} aria-label="下一頁">›</button></div>` : '';
     const rows = this.st.stocks.map((s, i) => {
+      if (this.game.banned('stocks', i)) return '';
       const c = this.company(i);
       const cells = ps.map(q => {
         const k = q.id, n = this.st.holdings[k][i].shares, ctl = this.leads(i, k);

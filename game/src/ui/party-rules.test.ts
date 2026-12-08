@@ -14,7 +14,7 @@ import { pack } from '../core/date';
 import { Game } from '../core/game';
 import { saveGame } from '../core/save';
 import { DAY_LIMITS, FUNDS, LAND_LIMIT_MONTHS, VICTORY_MULTIPLES, type GameSettings } from '../core/types';
-import { cleanRules, DEFAULT_RULES, Room, startMsg, type PartyRules, type StartMsg } from './party-net';
+import { cleanRules, coopCpus, DEFAULT_RULES, nextGameMsg, Room, startMsg, type PartyRules, type StartMsg } from './party-net';
 import { RULE_ITEMS } from './rule-options';
 
 const settle = async (ms = 0) => { for (let k = 0; k < 20; k++) await Promise.resolve(); if (ms) await new Promise(r => setTimeout(r, ms)); for (let k = 0; k < 20; k++) await Promise.resolve(); };
@@ -187,5 +187,130 @@ describe('遊戲節奏 in a room', () => {
     host.start(startMsg(host, 4, pack(2026, 10, 29), 77));
     await settle();
     expect(got!.settings.pace).toBe(2);
+  });
+});
+
+describe('自訂規則 in a room (the user 2026-11-28: 單機聯機都可以做)', () => {
+  it('cleans what comes in: known ids once each; nothing crossed out is no rule at all', () => {
+    expect(cleanRules({ custom: { cards: [6, 6, 999, -1], tools: [2], objs: [12, 99], stocks: [4, 12], fac: ['noShop', 'x'] } }).custom)
+      .toEqual({ cards: [6], tools: [2], objs: [12], stocks: [4], fac: ['noShop'] });
+    expect(cleanRules({ custom: { cards: [] } })).not.toHaveProperty('custom');
+  });
+  it("the host's choice reaches every phone and goes into the game as its ban", async () => {
+    const host = room(0);
+    const code = await host.create('2', false);
+    const a = room(3);
+    await a.join(code); await settle();
+    const custom = { cards: [6, 14], tools: [7], objs: [12], stocks: [4], fac: ['bankHoliday' as const] };
+    host.setRules({ custom });
+    await settle();
+    expect(a.rules.custom).toEqual(custom);
+    const got = new Map<Room, GameSettings>();
+    for (const r of [host, a]) r.onStart = s => { got.set(r, s.settings); };
+    host.start(startMsg(host, 4, pack(2026, 10, 29), 77));
+    await settle();
+    expect(got.get(host)!.ban).toEqual(custom);
+    expect(got.get(a)).toEqual(got.get(host));
+  });
+});
+
+// 協同作戰 (the user 2026-11-28: 「2個玩家對6個電腦，或者1個玩家對3個電腦…反正最大8個人」): the host's switch and number of
+// computers reach every phone and the game's settings; not in a room with an older phone, nor 即時制 nor 大富翁城
+describe('協同作戰 in a room', () => {
+  const vroom = (character: number, ver = '1.3.1') => { const r = new Room({ name: `p${character}`, character }, ver); open.push(r); return r; };
+  it('cleans what comes in: 1..7 computers; with it no 途中加入', () => {
+    expect(cleanRules({ ...DEFAULT_RULES, coop: 3 }).coop).toBe(3);
+    for (const v of [0, 8, -1, '2', 1.5]) expect('coop' in cleanRules({ ...DEFAULT_RULES, coop: v })).toBe(false);
+    expect(cleanRules({ ...DEFAULT_RULES, dropIn: 1, coop: 2 }).dropIn).toBe(0);
+    expect(cleanRules({ ...DEFAULT_RULES, dropIn: 1 }).dropIn).toBe(1);
+  });
+
+  it("the host's switch and number reach every phone; the game starts with the players against that many computers", async () => {
+    const host = vroom(0);
+    const code = await host.create('2', false);
+    const a = vroom(3);
+    await a.join(code); await settle();
+    host.setRules({ coop: 5, dropIn: 1 });
+    await settle();
+    expect(a.rules.coop).toBe(5);
+    expect(a.rules.dropIn).toBe(0);
+    expect(coopCpus(a)).toBe(5);
+    const got = new Map<Room, GameSettings>();
+    for (const r of [host, a]) r.onStart = s => { got.set(r, s.settings); };
+    host.start(startMsg(host, 4, pack(2026, 11, 28), 31)); // (空位 says 4: 協同作戰's number wins)
+    await settle();
+    const s = got.get(host)!;
+    expect(got.get(a)).toEqual(s);
+    expect(s.coop).toBe(true);
+    expect(s.dropIn).toBeUndefined();
+    expect(s.players.map(p => p.human)).toEqual([true, true, false, false, false, false, false]);
+    expect(new Set(s.players.map(p => p.character)).size).toBe(7);
+    expect(s).not.toHaveProperty('rules');
+    // the game every phone plays has the two sides
+    const mapFile2 = fileURLToPath(new URL('../../../editor/site/assets/map-2.json', import.meta.url));
+    if (existsSync(mapFile2)) {
+      const g = new Game(s, parseBoard(JSON.parse(readFileSync(mapFile2, 'utf8')) as RawMap));
+      expect(g.coop).toBe(true);
+      expect(g.teammates(0, 1)).toBe(true);
+      expect(g.teammates(2, 6)).toBe(true);
+      expect(g.teammates(1, 2)).toBe(false);
+      // 換地圖: the same sides on the next map, none on 大富翁城
+      host.started = { settings: s, seats: {} };
+      expect(nextGameMsg(host, s.players, 3, 5)!.settings.coop).toBe(true);
+      expect(nextGameMsg(host, s.players, 105, 5)!.settings.coop).toBeUndefined();
+      // a save keeps it
+      expect(JSON.parse(JSON.stringify(saveGame(g))).settings.coop).toBe(true);
+    }
+  });
+
+  it('turned off again: 普通作戰 on every phone, as before', async () => {
+    const host = vroom(0);
+    const code = await host.create('2', false);
+    const a = vroom(3);
+    await a.join(code); await settle();
+    host.setRules({ coop: 2 });
+    await settle();
+    expect(a.rules.coop).toBe(2);
+    host.setRules({ coop: undefined });
+    await settle();
+    expect('coop' in a.rules).toBe(false);
+    const s = startMsg(host, 4, pack(2026, 11, 28), 31).settings;
+    expect(s.coop).toBeUndefined();
+    expect(s.players.length).toBe(4);
+  });
+
+  it('one player against computers; never more than eight in all', async () => {
+    const host = vroom(0);
+    await host.create('2', false);
+    host.setRules({ coop: 7 });
+    expect(coopCpus(host)).toBe(7);
+    const s = startMsg(host, 0, pack(2026, 11, 28), 8).settings;
+    expect(s.players.length).toBe(8);
+    expect(s.players.filter(p => p.human).length).toBe(1);
+    expect(s.coop).toBe(true);
+  });
+
+  it('not with an older phone in the room, nor 即時制, nor 大富翁城', async () => {
+    const host = vroom(0);
+    const code = await host.create('2', false);
+    const old = vroom(3, '1.3.0');
+    await old.join(code); await settle();
+    host.setRules({ coop: 3 });
+    await settle();
+    expect(coopCpus(host)).toBe(0);
+    const s = startMsg(host, 4, pack(2026, 11, 28), 8).settings;
+    expect(s.coop).toBeUndefined();
+    expect(s.players.length).toBe(4); // 空位's 4, as before
+    const h2 = vroom(1);
+    await h2.create('2', false);
+    h2.setRules({ coop: 3, realtime: 1 });
+    expect(coopCpus(h2)).toBe(0);
+    expect(startMsg(h2, 4, pack(2026, 11, 28), 8).settings.coop).toBeUndefined();
+    h2.setRules({ realtime: 0 });
+    expect(coopCpus(h2)).toBe(3);
+    const h3 = vroom(2);
+    await h3.create('105', false);
+    h3.setRules({ coop: 3 });
+    expect(coopCpus(h3)).toBe(0);
   });
 });

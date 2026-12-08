@@ -326,3 +326,19 @@
 .mk-rule.mk-rule-gifts { flex-wrap: wrap; }
 .mk-rule-gifts .chips { width: 100%; display: flex; flex-wrap: wrap; gap: 6px; }
 .mk-rule-gifts.off { opacity: .55; }
+/* 大型用地 (plots.ts): the ten buildings in two groups — side by side on a wide screen, stacked on a narrow one — five ticked */
+.msg.sheet.mk-plots { width: min(800px, 100%); max-width: min(800px, 100%); }
+.mk-plot-count { align-self: center; font-size: 14px; color: #cfe0ff; margin: -2px 0 6px; }
+.mk-plot-count.warn { color: #ffd23f; }
+.mk-plot-list { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 10px; width: 100%; max-height: min(62vh, 560px); overflow-y: auto; -webkit-overflow-scrolling: touch; padding-right: 2px; box-sizing: border-box; }
+@media (max-width: 640px) { .mk-plot-list { grid-template-columns: 1fr; } }
+.mk-plot-group { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.mk-plot-group h4 { margin: 2px 2px 0; font-size: 13px; font-weight: 400; color: #cfe0ff; }
+.mk-rule.mk-plot { padding: 3px 9px; gap: 8px; }
+.mk-plot b { font-size: 15px; }
+.mk-plot small { font-size: 11.5px; }
+.mk-plot.full { opacity: .55; }
+.mk-plot .mk-plot-pic { flex: none; width: 40px; height: 40px; --u: calc(38px / 68); display: grid; place-items: center; font-style: normal; }
+.mk-plot .mk-plot-pic .cs-hplate { width: 36px; height: 36px; border-radius: 8px; box-shadow: 0 0 0 2px #fff, 0 2px 4px rgba(0, 0, 0, .35); }
+.mk-plot .mk-plot-pic .cs-hplate em { font-size: 22px; }
+.mk-plots .choices { gap: 10px; }

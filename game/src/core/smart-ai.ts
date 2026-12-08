@@ -20,6 +20,7 @@
  */
 import { companyOf, facilityOf, landOf, type Facility, type Land } from './board';
 import { daysBetween } from './date';
+import { ruleOn } from './compat';
 import type { Flow } from './flow';
 import type { Game } from './game';
 import { cardPrice } from './modules/cards';
@@ -93,7 +94,12 @@ export class SmartAi {
    * the players): only the humans — cards, tools, tolls and the leader count against them, a fellow computer is
    * never hurt. Fair all the same: nothing hidden is looked at.
    */
-  rival(p: Player, q: Player): boolean { return q.id !== p.id && (!this.hell(p) || q.human); }
+  rival(p: Player, q: Player): boolean {
+    // 協同作戰 (Game.coop): the other side only, whatever the level — the computers gang up on the humans, a human's
+    // seat on 托管 plays for its side
+    if (this.g.coop) return q.id !== p.id && !this.g.teammates(p, q);
+    return q.id !== p.id && (!this.hell(p) || q.human);
+  }
 
   // ---------------------------------------------------------------- what it knows
 
@@ -145,7 +151,7 @@ export class SmartAi {
 
   /** The owner collects nothing (Game.ownerCollects): sealed, allied, 死神, away, asleep. */
   private exempt(p: Player, owner: Player, tmpState: number): boolean {
-    return (!!(tmpState >> 4) && !!(tmpState & 0xf)) || owner.ally === p.id + 1 || p.ally === owner.id + 1 || this.g.objects.godType(owner) === O.Death
+    return (!!(tmpState >> 4) && !!(tmpState & 0xf)) || owner.ally === p.id + 1 || p.ally === owner.id + 1 || this.g.teammates(p, owner) || this.g.objects.godType(owner) === O.Death
       || !!owner.hotel || !!owner.vanish || !!owner.prison || !!owner.hospital || !!owner.sleep || !!owner.sleepwalk || !owner.whoPlays;
   }
 
@@ -169,7 +175,7 @@ export class SmartAi {
     const owner = g.players[f.owner - 1];
     if (!owner || this.exempt(p, owner, f.tmpState)) return 0;
     let rate = (f.fees[f.level] ?? 0) * PI;
-    if (g.rules?.landOnFacility) return g.godModify(p, rate * 3); // a map's own plots (歌舞伎町's shops, 大富翁城's halls)
+    if (g.rules?.landOnFacility && (g.rules.ownPlot?.(f) ?? true)) return g.godModify(p, rate * 3); // a map's own plots (歌舞伎町's shops, 大富翁城's halls)
     if (f.type < 1 || f.type > 3) return 0;
     if (f.tmpState && f.type !== 3) rate *= 2;
     const v = p.traffic & 3;
@@ -339,7 +345,17 @@ export class SmartAi {
   atm(p: Player): void {
     const PI = this.g.priceIndex, total = p.cash + p.bank;
     if (total <= 0) return;
-    const want = Math.trunc(Math.min(total, Math.max(10000 * PI, Math.min(total * 0.15, 50000 * PI))));
+    let want = Math.trunc(Math.min(total, Math.max(10000 * PI, Math.min(total * 0.15, 50000 * PI))));
+    // A lot is paid for in cash: with all but that in the bank a computer walked past every lot dearer than its pocket
+    // (issue #176: 快節奏 on 清明上河, a lot of 12,000 and more). The cash also covers the dearest empty lot or plot it
+    // would still buy (wantsToBuy's margin).
+    if (ruleOn(this.g.settings.level, 'ai-buy-cash')) {
+      const most = total - this.reserve(p) * (this.hell(p) ? HELL.buy : 1);
+      let dear = 0;
+      for (const l of this.g.board.lands) if (!l.owner) { const x = (l.price + l.level * l.perLevel) * PI; if (x <= most && x > dear) dear = x; }
+      for (const f of this.g.board.facilities) if (!f.owner) { const x = f.price * PI; if (x <= most && x > dear) dear = x; }
+      want = Math.max(want, Math.trunc(dear));
+    }
     if (p.noLoan && want > p.cash) return; // 不能提款: a deposit only
     p.cash = want;
     p.bank = total - p.cash;
@@ -372,6 +388,8 @@ export class SmartAi {
   *hellShares(p: Player): Flow {
     const g = this.g, m = g.stocks;
     if (!m.open()) return;
+    // 股市關閉 (自訂規則 / a map's 不能炒股): 地獄 trades no more than anyone (issue #159)
+    if (g.facOff('noStocks') && ruleOn(g.settings.level, 'hell-no-stocks')) return;
     for (let slot = 0; slot < 12; slot++) {
       const s = m.stocks[slot], h = m.holding(p.id, slot);
       if (!h.shares || s.suspendDays || !h.avgCost || s.price <= s.prevClose * 0.905) continue; // limit down: no buyers
@@ -499,12 +517,15 @@ export class SmartAi {
    */
   *beforeDice(p: Player): Flow {
     const g = this.g;
-    yield* this.sellShares(p);
-    if (g.over || !p.whoPlays) return;
-    // Shares as the original's computer trades them (by the character's stock ratio), only with money to spare;
-    // 地獄 trades them itself, every turn (hellShares).
-    if (g.aiLevel(p) === 3) { yield* this.hellShares(p); if (g.over || !p.whoPlays) return; }
-    else if (this.money(p) >= this.reserve(p) * 2) { yield* g.stocks.aiTrade(p); if (g.over || !p.whoPlays) return; }
+    // (盛世起航's 南京城: every computer trades to save for its ship — MapRules.aiShares)
+    if (g.rules?.aiShares && (yield* g.rules.aiShares(g, p))) { if (g.over || !p.whoPlays) return; } else {
+      yield* this.sellShares(p);
+      if (g.over || !p.whoPlays) return;
+      // Shares as the original's computer trades them (by the character's stock ratio), only with money to spare;
+      // 地獄 trades them itself, every turn (hellShares).
+      if (g.aiLevel(p) === 3) { yield* this.hellShares(p); if (g.over || !p.whoPlays) return; }
+      else if (this.money(p) >= this.reserve(p) * 2) { yield* g.stocks.aiTrade(p); if (g.over || !p.whoPlays) return; }
+    }
     yield* g.financeRecall(); // rich4.asm:11632, as after the computer's trading
     if (g.over || !p.whoPlays) return;
     if (g.challengeAi) { yield* g.challengeAi.shares(p); if (g.over || !p.whoPlays) return; } // 挑戰模式: shares toward its 董事長 tasks

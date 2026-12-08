@@ -1,0 +1,53 @@
+/*
+ * 盛世起航 · an encounter's choice (ss-choice.ts), on the sea counters' look (ss-desk.css): one cream card over the sea,
+ * the picture in a gold frame, the ways to take it as big buttons.
+ */
+.fx-scene.ssd-scene.ssx-scene { overflow: visible; border-radius: 0; }
+.ssx-card { position: absolute; left: 50%; top: 50%; width: 1500px; transform: translate(-50%, -50%); display: flex; gap: 40px; align-items: center; padding: 40px 46px;
+  border-radius: 36px; background: linear-gradient(#fffdf6, var(--cream)); border: 4px solid var(--gold); box-shadow: 0 10px 0 #caa04a, 0 28px 54px rgba(20, 10, 0, .5);
+  animation: ssx-pop .4s ease-out backwards; }
+.ssx-left { flex: none; width: 700px; }
+.ssx-pic { width: 700px; height: 453px; border-radius: 24px; overflow: hidden; background: linear-gradient(180deg, #9bd6f2 0%, #6ab8e2 45%, #2a7bb4 46%, #17558c 100%);
+  border: 4px solid var(--gold); box-shadow: 0 6px 16px rgba(110, 60, 10, .3); }
+.fx-scene.ssd-scene .ssx-pic img { position: static; display: block; width: 100%; height: 100%; object-fit: cover; }
+.ssx-luck { display: flex; align-items: center; gap: 12px; margin-top: 18px; padding: 10px 22px 12px; border-radius: 999px; background: #fff; border: 2px solid var(--line);
+  font-size: 24px; color: var(--soft); white-space: nowrap; }
+.ssx-luck span { font-weight: 800; color: var(--red2); letter-spacing: 2px; }
+.ssx-luck b { font-size: 30px; font-weight: 800; color: #1c6b34; font-variant-numeric: tabular-nums; }
+.ssx-luck i { flex: 1; height: 16px; border-radius: 999px; overflow: hidden; background: #f3d9d2; box-shadow: inset 0 2px 4px rgba(110, 60, 10, .18); }
+.ssx-luck u { display: block; height: 100%; border-radius: 999px; background: linear-gradient(#8fd97a, #3fa552); }
+
+.ssx-right { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.ssx-tag { align-self: flex-start; padding: 4px 22px 6px; border-radius: 999px; font-size: 23px; font-weight: 800; letter-spacing: 6px; color: #fff; background: var(--red2);
+  box-shadow: 0 3px 8px rgba(110, 30, 10, .25); }
+.ssx-title { margin: 12px 0 10px; font-size: 50px; line-height: 1.2; font-weight: 800; color: var(--red2); letter-spacing: 2px; }
+.ssx-text { font-size: 29px; line-height: 1.55; overflow-wrap: anywhere; }
+.ssx-ask { margin: 18px 0 12px; font-size: 24px; color: var(--soft); letter-spacing: 3px; }
+.ssx-opts { display: flex; flex-direction: column; gap: 14px; }
+.fx-scene.ssd-scene .ssx-opt { display: flex; align-items: center; justify-content: space-between; gap: 14px; width: 100%; min-height: 84px; padding: 12px 30px 16px 34px; border-radius: 999px;
+  color: #fff; background: linear-gradient(#f2503f, var(--red2)); border: 4px solid #ffd98a; box-shadow: 0 7px 0 #8f1418, 0 14px 24px rgba(160, 20, 20, .32);
+  text-shadow: 0 2px 0 rgba(110, 10, 10, .6); transition: transform .1s; }
+/* a colour a way, so they read apart at a glance */
+.fx-scene.ssd-scene .ssx-opt.c1 { background: linear-gradient(#3f8fe0, #1c5fae); box-shadow: 0 7px 0 #123f78, 0 14px 24px rgba(20, 60, 140, .32); text-shadow: 0 2px 0 rgba(10, 40, 100, .6); }
+.fx-scene.ssd-scene .ssx-opt.c2 { background: linear-gradient(#4db56a, #23803f); box-shadow: 0 7px 0 #165a2a, 0 14px 24px rgba(20, 110, 50, .32); text-shadow: 0 2px 0 rgba(10, 70, 30, .6); }
+.fx-scene.ssd-scene .ssx-opt.c1:active { box-shadow: 0 3px 0 #123f78, 0 6px 12px rgba(20, 60, 140, .3); }
+.fx-scene.ssd-scene .ssx-opt.c2:active { box-shadow: 0 3px 0 #165a2a, 0 6px 12px rgba(20, 110, 50, .3); }
+.ssx-opt b { font-size: 36px; font-weight: 800; letter-spacing: 4px; white-space: nowrap; }
+.ssx-opt small { flex: none; padding: 4px 18px 6px; border-radius: 999px; font-size: 24px; font-weight: 700; text-shadow: none; color: #7a4a00; background: #ffe9b8; white-space: nowrap; }
+.ssx-opt small.no { color: #fff; background: rgba(0, 0, 0, .35); }
+.fx-scene.ssd-scene .ssx-opt:active { transform: translateY(4px); box-shadow: 0 3px 0 #8f1418, 0 6px 12px rgba(160, 20, 20, .3); }
+.fx-scene.ssd-scene .ssx-opt.off { opacity: .7; cursor: default; }
+.fx-scene.ssd-scene .ssx-opt.off, .fx-scene.ssd-scene .ssx-opt.off:active { transform: none; background: linear-gradient(#b9aca6, #8d817c); box-shadow: 0 7px 0 #6b605b, 0 14px 24px rgba(60, 40, 30, .25); text-shadow: none; }
+
+/* upright: the picture on top */
+.ssd-scene.tall .ssx-card { width: 840px; flex-direction: column; align-items: stretch; gap: 22px; padding: 30px 30px 36px; }
+.ssd-scene.tall .ssx-left { width: auto; }
+.ssd-scene.tall .ssx-pic { width: 772px; height: 499px; }
+.ssd-scene.tall .ssx-title { font-size: 54px; }
+.ssd-scene.tall .ssx-text { font-size: 32px; }
+.ssd-scene.tall .ssx-ask { font-size: 26px; margin-top: 24px; }
+.ssd-scene.tall .ssx-opts { gap: 18px; }
+.ssd-scene.tall .ssx-opt { min-height: 100px; }
+.ssd-scene.tall .ssx-opt b { font-size: 40px; }
+.ssd-scene.tall .ssx-opt small { font-size: 26px; }
+@keyframes ssx-pop { from { opacity: 0; transform: translate(-50%, -46%) scale(.95); } }

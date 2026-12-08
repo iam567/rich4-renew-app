@@ -38,8 +38,15 @@ export function groundIndex(): Promise<Index> {
   index ??= fetch(`${ASSETS}/ground/index.json`).then(r => (r.ok ? r.json() as Promise<Index> : { maps: {} }), () => ({ maps: {} }));
   return index;
 }
+/**
+ * Maps whose redrawn grounds were painted for an older layout of their squares: their own ground (built with the
+ * map) is used until the styles are painted again. 大富翁城 (105): its squares moved in the redo (the user 2026-11-26:
+ * 「這地格子咋成這樣了」, docs/rules/19 §15).
+ */
+const STALE_STYLES = new Set([105]);
 /** Styles redrawn for a map (without the original). */
 export async function groundStylesFor(mapId: number): Promise<string[]> {
+  if (STALE_STYLES.has(mapId)) return [];
   return (await groundIndex()).maps[String(mapId)] ?? [];
 }
 

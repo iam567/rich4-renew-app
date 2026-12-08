@@ -67,3 +67,12 @@
 .nw-board:has(> .nw-faces) .nw-tap { right: auto; left: 12px; }
 .nw-text.with-faces { bottom: 30px; }
 .nw-faces:not(.many) { bottom: 8px; }
+
+/* 盛世起航 at sea (.game.at-sea, main.ts): the sea's card is a blue frame full of gold clouds — the words on a plain dark
+   plate inside it (the user 2026-12-07: 「這個說明文字 跟底紋重疊 看不清楚」), as 長安's and 清明上河's are (theme-cn.css) */
+.game.at-sea .nw-text { left: 32px; right: 32px; bottom: 40px; z-index: 1; }
+.game.at-sea .nw-text.with-faces { right: 160px; }
+.game.at-sea .nw-text.with-faces:has(~ .nw-faces.many) { right: 32px; }
+.game.at-sea .nw-text::before { content: ''; position: absolute; inset: -8px -10px; z-index: -1; border-radius: 6px; background: rgba(8, 14, 40, .93);
+  box-shadow: 0 0 0 1.5px #d9b24a, 0 2px 6px rgba(0, 0, 0, .35); }
+.game.at-sea .nw-text > div { text-shadow: 0 1px 0 #000; }

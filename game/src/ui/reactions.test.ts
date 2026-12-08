@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CARD_LINES } from './lines';
 import { CARD_VOICE } from './voices';
-import { cardFace, cardLineIndex, CARD_VICTIM_FACE, EVENT_EXPR, Expr, isWaivedNotice, LastLine, lineExpr, ORIG_FACE, parseStuck, payReaction, stuckLament, swapReaction, TOOL_EXPR } from './reactions';
+import { cardFace, cardLineIndex, CARD_VICTIM_FACE, EVENT_EXPR, Expr, isReport, isWaivedNotice, LastLine, lineExpr, ORIG_FACE, parseStuck, payReaction, stuckLament, swapReaction, TOOL_EXPR } from './reactions';
 import { EVENT_LINES, TOOL_LINES } from './lines';
 
 describe('card reaction lines (docs/rules/15 §2)', () => {
@@ -49,6 +49,11 @@ describe('laments at the start of a turn (fcn_0040c912)', () => {
     expect(parseStuck('約翰喬坐牢中……還剩3天！')).toEqual({ name: '約翰喬', what: '坐牢中', days: 3 });
     expect(parseStuck('阿土伯住院中……還剩1天！')).toEqual({ name: '阿土伯', what: '住院中', days: 1 });
     expect(parseStuck('使用購地卡')).toBeNull();
+    // 盛世起航's 度假村 (the user 2026-12-08: lodged as in the original's hotel)
+    expect(parseStuck('孫小美住在度假村……還剩2天！')).toEqual({ name: '孫小美', what: '住在度假村', days: 2 });
+    // at sea a line that tells what happened is a label, a word or two of reaction stays the cloud
+    expect(isReport('使用遙控骰子')).toBe(false); expect(isReport('太好了！')).toBe(false);
+    expect(isReport('孫小美買下西洋文書，西洋關打開了，大家都能通過')).toBe(true);
   });
   it('prison and hospital speak on rand() & 1; hibernation, hotel and abroad never', () => {
     expect(stuckLament('坐牢中', true)).toBe(19);

@@ -1,6 +1,7 @@
 /** Loads the locally linked game data and art (see scripts/link-assets.mjs). */
 import { parseBoard, type Board, type RawMap } from '../core/board';
 import type { CqLevels } from './chongqing';
+import { STOCK_TABLE, stockGroup } from '../core/modules/stocks';
 
 export const ASSETS = `${import.meta.env.BASE_URL}assets`;
 
@@ -26,8 +27,9 @@ export interface MapInfo { id: number; name: string; thumbnail: string; custom: 
  * 「只更新程序，然後提示想要玩新地圖需要自行去github下載完整版1.3.0」): a picture of each that only a full install has (the
  * publisher leaves the maps' files out, scripts/publish-update.mjs FULL_ONLY).
  */
-export const FULL_ONLY: Record<number, string> = { 110: 'remake/changan/magic/t7.webp', 111: 'remake/qingming/liangshan-flag.webp' };
-export const fullOnlyMsg = (name: string) => `「${name}」要有完整版 1.3.0 才能玩\n請到 GitHub 下載 1.3.0 安裝包直接安裝（存檔會保留）`;
+// (1.4: 盛世起航 the same way — its sea chart only comes with the 1.4 installer)
+export const FULL_ONLY: Record<number, string> = { 110: 'remake/changan/magic/t7.webp', 111: 'remake/qingming/liangshan-flag.webp', 112: 'remake/sea.webp' };
+export const fullOnlyMsg = (name: string) => `「${name}」要有完整版才能玩\n請到 GitHub 下載最新的安裝包直接安裝（存檔會保留）`;
 const lacking = new Set<number>();
 let looked: Promise<void> | null = null;
 /** Looks once which of them are not here (a picture that cannot be had at once counts as here). */
@@ -130,6 +132,8 @@ export interface MapArt {
    * (the user 2026-11-19: 「先只針對以後的新地圖打開」 — 長安 and the dynasty maps with their city walls).
    */
   reveal?: boolean;
+  /** The whole board is the sea (盛世起航's 航海圖, MakerMap.sea): no fork arrows — a ship picks its way at the port. */
+  sea?: boolean;
   /** 官方地圖's own event pads by square (自建地圖 format, MakerMap.pads): the picture drawn instead of map#24's. */
   padImages?: Record<number, HTMLImageElement>;
   /** 官方地圖 in the editor's format: its passers-by's sprites (they walk `walkers`, ui/mk-street.ts). */
@@ -150,7 +154,7 @@ export interface MapDecor { x: number; y: number; res: number; s?: number }
  * 自建地圖's 試玩 (ui/maker/compile.ts): a map made in the editor, its records and its ground picture, known by its id
  * for this run of the app (never saved with a game list).
  */
-type MakerRaw = RawMap & { sprites?: MapSprites; decorations?: MapDecor[]; step_marks?: boolean; landscape_scale?: number[]; pad_scale?: number; reveal?: boolean; pad_images?: Record<number, string>; walkers?: [number, number][][]; walker_kinds?: number[]; walker_hot?: [number, number, number, number][]; walker_areas?: [number, number, number, number, number[]][]; build_sprites?: { lots: number[][]; fac: Record<string, number[]>; chain?: number }; theme?: string };
+type MakerRaw = RawMap & { sprites?: MapSprites; decorations?: MapDecor[]; step_marks?: boolean; landscape_scale?: number[]; pad_scale?: number; reveal?: boolean; sea?: boolean; pad_images?: Record<number, string>; walkers?: [number, number][][]; walker_kinds?: number[]; walker_hot?: [number, number, number, number][]; walker_areas?: [number, number, number, number, number[]][]; build_sprites?: { lots: number[][]; fac: Record<string, number[]>; chain?: number }; theme?: string };
 const makerMaps = new Map<number, { raw: MakerRaw; ground: HTMLImageElement; won?: () => void; name?: string }>();
 /**
  * `won`: called when a human wins a game alone on it (自建地圖: only a map its maker has won may go to the 地圖庫);
@@ -176,9 +180,24 @@ async function padPics(urls: Record<number, string>): Promise<Record<number, HTM
   return out;
 }
 
+/** A map's 12 stock names (自訂規則's 股票 page): its own, else its group's; the map's data only, no pictures. */
+export async function mapStockNames(id: number): Promise<string[]> {
+  const mk = makerMaps.get(id);
+  let raw: RawMap;
+  if (mk) raw = mk.raw;
+  else {
+    let entry = known.find(m => m.id === id);
+    if (!entry && id >= 8 && id < 1000) { await mapList().catch(() => []); entry = known.find(m => m.id === id); }
+    const base = id >= 1000 ? `${ASSETS}/maps/custom/${id}` : `${ASSETS}/maps/map-${id}`;
+    raw = await json<RawMap>(entry?.data ? `${ASSETS}/maps/${entry.data}` : `${base}.json`);
+  }
+  const b = parseBoard(raw);
+  return b.stockNames?.length === 12 ? [...b.stockNames] : (STOCK_TABLE[stockGroup(b)] ?? STOCK_TABLE[0]).map(s => s.name);
+}
+
 export async function loadMap(id: number): Promise<MapArt> {
   const mk = makerMaps.get(id);
-  if (mk) return { board: parseBoard(mk.raw), ground: mk.ground, sprites: mk.raw.sprites ?? {}, decor: mk.raw.decorations ?? [], stepMarks: !!mk.raw.step_marks, ...(mk.raw.landscape_scale?.length ? { landscapeScale: mk.raw.landscape_scale } : {}), ...(mk.raw.pad_scale ? { padScale: mk.raw.pad_scale } : {}), ...(mk.raw.reveal ? { reveal: true } : {}), ...(mk.raw.pad_images ? { padImages: await padPics(mk.raw.pad_images) } : {}), ...(mk.raw.walker_kinds?.length ? { walkers: mk.raw.walkers ?? [], walkerKinds: mk.raw.walker_kinds, walkerHot: mk.raw.walker_hot ?? [], ...(mk.raw.walker_areas ? { walkerAreas: mk.raw.walker_areas } : {}) } : {}), ...(mk.raw.build_sprites ? { builds: mk.raw.build_sprites } : {}), ...(mk.raw.theme ? { theme: mk.raw.theme } : {}) };
+  if (mk) return { board: parseBoard(mk.raw), ground: mk.ground, sprites: mk.raw.sprites ?? {}, decor: mk.raw.decorations ?? [], stepMarks: !!mk.raw.step_marks, ...(mk.raw.landscape_scale?.length ? { landscapeScale: mk.raw.landscape_scale } : {}), ...(mk.raw.pad_scale ? { padScale: mk.raw.pad_scale } : {}), ...(mk.raw.reveal ? { reveal: true } : {}), ...(mk.raw.sea ? { sea: true } : {}), ...(mk.raw.pad_images ? { padImages: await padPics(mk.raw.pad_images) } : {}), ...(mk.raw.walker_kinds?.length ? { walkers: mk.raw.walkers ?? [], walkerKinds: mk.raw.walker_kinds, walkerHot: mk.raw.walker_hot ?? [], ...(mk.raw.walker_areas ? { walkerAreas: mk.raw.walker_areas } : {}) } : {}), ...(mk.raw.build_sprites ? { builds: mk.raw.build_sprites } : {}), ...(mk.raw.theme ? { theme: mk.raw.theme } : {}) };
   let entry = known.find(m => m.id === id);
   if (!entry && id >= 8 && id < 1000) { await mapList().catch(() => []); entry = known.find(m => m.id === id); }
   if (FULL_ONLY[id]) { await lookFull(); if (mapLacks(id)) throw new Error(fullOnlyMsg(entry?.name ?? '這張地圖')); }
@@ -200,7 +219,7 @@ export async function loadMap(id: number): Promise<MapArt> {
   const mr = raw as MakerRaw;
   const pads = mr.pad_images ? Object.fromEntries(Object.entries(mr.pad_images).map(([k, p]) => [k, /^(https?:|\/)/.test(p) ? p : `${ASSETS}/maps/${p}`])) : null;
   return { board: parseBoard(raw), ground: await image(pic), sprites: raw.sprites ?? {}, decor: raw.decorations ?? [], stepMarks: !!raw.step_marks,
-    ...(raw.walkers?.length ? { walkers: raw.walkers } : {}), ...(raw.reveal ? { reveal: true } : {}),
+    ...(raw.walkers?.length ? { walkers: raw.walkers } : {}), ...(raw.reveal ? { reveal: true } : {}), ...(mr.sea ? { sea: true } : {}),
     ...(mr.landscape_scale?.length ? { landscapeScale: mr.landscape_scale } : {}), ...(mr.pad_scale ? { padScale: mr.pad_scale } : {}),
     ...(pads ? { padImages: await padPics(pads) } : {}),
     ...(mr.walker_kinds?.length ? { walkerKinds: mr.walker_kinds, walkerHot: mr.walker_hot ?? [], ...(mr.walker_areas ? { walkerAreas: mr.walker_areas } : {}) } : {}),

@@ -11,6 +11,10 @@ export const LOCAL_DOING: Readonly<Record<string, string>> = { info: '正在查�
 const YESNO: Readonly<Record<string, string>> = { 'buy-land': '正在考慮買地', 'buy-facility': '正在考慮買設施', 'upgrade-land': '正在考慮加蓋', 'upgrade-facility': '正在考慮升級設施', liquidate: '正在考慮清算資產' };
 
 export function askDoing(s: Ask): string {
+  if ((s.t as string) === 'casino') {
+    const ph = (s as unknown as { phase?: string }).phase;
+    return ph === 'choose' ? '正在下注' : ph === 'open' ? '（莊家）正在開局' : ph === 'bj-dealer' ? '（莊家）正在決定要不要牌' : ph === 'he-banker' ? '（莊家）正在決定開牌還是認輸' : ph === 'holdem' ? '正在決定跟注還是棄牌' : '正在決定要不要牌';
+  }
   switch (s.t) {
     case 'turn': return '正在想下一步';
     case 'yesno': return YESNO[s.kind] ?? '正在考慮';
@@ -27,7 +31,7 @@ export function askDoing(s: Ask): string {
     case 'pick-node': case 'pick-city-node': case 'pick-map': return '正在地圖上選位置';
     case 'pick-player': return '正在選玩家';
     case 'travel': return '正在選目的地';
-    case 'amount': return '正在輸入金額';
+    case 'amount': return s.title === '資金贈予' ? '正在考慮要不要救隊友' : '正在輸入金額'; // (協同作戰's rescue, core/game.ts)
     default: return '正在操作';
   }
 }

@@ -8,6 +8,7 @@ import { jqPanelTags, jqRules, shownWeekday, shownYear } from './jiqing'; // 激
 import { CHARACTERS, playerName } from '../core/characters';
 import { day, month, weekday, year, daysInMonth, pack } from '../core/date';
 import type { Game } from '../core/game';
+import type { Player } from '../core/types';
 import type { SpriteBank } from './sprites';
 import { todayWeather, WEATHER_NAME, weatherIcon, weatherMode } from './weather';
 
@@ -34,8 +35,21 @@ const WEEKDAYS = ['星期日', '星期一', '星期二', '星期三', '星期四
 export const sideFlag = { of: (_player: number) => '' };
 const fit = (name: string, width: number, size: number) => { const n = [...name].length, px = Math.min(size, Math.floor(width / Math.max(1, n))); return px < size ? ` style="font-size:${px}px"` : ''; };
 
+/** 協同作戰 (Game.coop): the side under the face — 玩家隊 blue, 電腦隊 red. */
+function teamTag(g: Game, p: Player, small = false): string {
+  return g.coop ? `<div class="pp-team ${g.side(p) ? 'h' : 'c'}${small ? ' small' : ''}">${g.side(p) ? '玩家隊' : '電腦隊'}</div>` : '';
+}
+
+/** A map with figures of its own (盛世起航's sea, ui/sea-info.ts): the four tabs' names, and each tab's three figures —
+ * a figure with an `icon` shows it on its band, over `bg(tab)`, the panel without the original's pictures. */
+export interface PanelBook { tabs: string[]; rows: { label: string; value: string; icon?: string }[][] }
+
 export class PlayerPanel {
   readonly el: HTMLElement;
+  /** Set by main.ts for a map whose players have other things than lots and stocks: the panel's tabs for player p, or null (the original's). */
+  book: ((p: Player) => PanelBook | null) | null = null;
+  /** The panel's picture for a tab of `book` whose rows bring their own icons. */
+  bookBg: (tab: number) => string = () => '';
   /** Each player remembers their own tab (0x48be24). */
   private tabs: number[] = [0, 0, 0, 0];
   private shown = -1;
@@ -65,30 +79,34 @@ export class PlayerPanel {
     if (this.compact) {
       const bg = this.bank.art('Panel', 0, 4), face = this.bank.art('Data', 2, p.character);
       this.el.innerHTML = `${bg ? `<img class="pp-bg" src="${bg.src}" alt="">` : ''}
-        <div class="pp-face small" style="--c:${hex(ch.color)}">${face ? `<img src="${face.src}" alt="">` : ''}</div>
+        <div class="pp-face small" style="--c:${hex(ch.color)}">${face ? `<img src="${face.src}" alt="">` : ''}</div>${teamTag(g, p, true)}
         <div class="pp-cname"${fit(`${playerName(p)}${sideFlag.of(p.id) ? '旗' : ''}`, 116, 18)}>${sideFlag.of(p.id)}${playerName(p)}</div><div class="pp-cbar" style="--c:${hex(ch.color)}"></div>
         ${chipMode() ? `<div class="pp-cl" style="top:46px">籌碼</div><div class="pp-cv" style="top:44px">${money(p.cash)}</div>`
           : `<div class="pp-cl" style="top:36px">現金</div><div class="pp-cv" style="top:34px">${money(p.cash)}</div>
         <div class="pp-cl" style="top:56px">存款</div><div class="pp-cv" style="top:54px">${money(p.bank)}</div>`}`;
       return;
     }
-    const bg = this.bank.art('Panel', 0, tab);
-    const values = this.values(who, tab);
+    const book = this.book?.(p) ?? null, own = book?.rows[tab], ownBg = own?.some(r => r.icon) ? this.bookBg(tab) : '';
+    const bg = ownBg ? { src: ownBg } : this.bank.art('Panel', 0, tab);
+    const values = own ? own.map(r => r.value) : this.values(who, tab);
+    const labels = own ? own.map(r => r.label) : tab === 0 && chipMode() ? CHIP_ROWS : ROWS[tab];
+    const tabs = book?.tabs ?? TABS;
     const loanDays = tab === 3 && p.loan ? Math.max(0, Math.round((serial(p.loanDue) - serial(g.date)))) : 0;
     const face = this.bank.art('Data', 2, p.character);
     this.el.innerHTML = `
       ${bg ? `<img class="pp-bg" src="${bg.src}" alt="">` : ''}
-      <div class="pp-face" style="--c:${hex(ch.color)}">${face ? `<img src="${face.src}" alt="">` : ''}</div>
+      <div class="pp-face" style="--c:${hex(ch.color)}">${face ? `<img src="${face.src}" alt="">` : ''}</div>${teamTag(g, p)}
       <div class="pp-name"${fit(`${playerName(p)}${sideFlag.of(p.id) ? '旗' : ''}`, 96, 21)}>${sideFlag.of(p.id)}${playerName(p)}</div>
       <div class="pp-bar" style="--c:${hex(ch.color)}"></div>
       ${p.ally ? `<div class="pp-ally" title="同盟">${this.mini(g.players[p.ally - 1]?.character ?? 0)}</div>` : ''}
       ${p.autopilot ? '<div class="pp-auto">托管中</div>' : ''}
       ${kbPanelTags(g, p)}${jqPanelTags(g, p)}
       ${g.world ? g.world.hooks.overlordTitles(p).map((t, i) => `<div class="pp-overlord" style="--i:${i}">${t}</div>`).join('') : ''}
-      ${(tab === 0 && chipMode() ? CHIP_ROWS : ROWS[tab]).map((label, i) => `<div class="pp-row" style="top:${BANDS[i]}px">
+      ${own ? own.map((r, i) => (r.icon ? `<img class="pp-ico" src="${r.icon}" style="top:${BANDS[i]}px" alt="" draggable="false">` : '')).join('') : ''}
+      ${labels.map((label, i) => `<div class="pp-row" style="top:${BANDS[i]}px">
         <span class="pp-label">${label}${i === 1 && loanDays ? `<em>${loanDays}天</em>` : ''}</span><span class="pp-value${values[i].length > 11 ? ' longer' : values[i].length > 8 ? ' long' : ''}">${values[i]}</span></div>`).join('')}
-      <div class="pp-price">物價指數 ${g.priceIndex}${blindsTag()}</div>
-      ${TABS.map((t, i) => `<button class="pp-tab${i === tab ? ' on' : ''}" data-tab="${i}" style="top:${TAB_MID[i] - 35}px">${t.split('').join('<br>')}</button>`).join('')}`;
+      <div class="pp-price">${g.rules?.noPriceIndex ? '' : `物價指數 ${g.priceIndex}`}${blindsTag()}</div>
+      ${tabs.map((t, i) => `<button class="pp-tab${i === tab ? ' on' : ''}" data-tab="${i}" style="top:${TAB_MID[i] - 35}px">${t.split('').join('<br>')}</button>`).join('')}`;
   }
 
   private mini(character: number): string {
@@ -213,7 +231,7 @@ export class SideToday {
     const wx = weatherMode() === 2 ? null : todayWeather(g);
     const html = `${wx ? `<div class="st-wx" data-wx="${wx.kind}" title="今日天氣：${WEATHER_NAME[wx.kind]}">${weatherIcon(wx.kind)}<span>${WEATHER_NAME[wx.kind]}</span></div>` : ''}
       <div class="st-date">${month(d)}月${day(d)}日</div><div class="st-wd${w === 0 ? ' red' : ''}">${WEEKDAYS[w]}</div>
-      <div class="st-price">物價指數 <b>${g.priceIndex}</b></div>`;
+      ${g.rules?.noPriceIndex ? '' : `<div class="st-price">物價指數 <b>${g.priceIndex}</b></div>`}`;
     if (html === this.last) return;
     this.last = html;
     this.el.classList.toggle('nowx', !wx);

@@ -10,6 +10,7 @@ import { parseBoard, type Board, type RawMap } from '../../core/board';
 import { registerMakerMap, type MapDecor, type MapSprites } from '../assets';
 import { gameDeck } from './deck';
 import { gameSwitches } from './rules';
+import { gamePlots } from './plots';
 import { GroundGL } from './ground-gl';
 import { companySlots, stockNames, TEMPLATE_COMPANIES, type CoBind } from './stocks';
 import { drawWoodsFull } from './woods';
@@ -137,8 +138,10 @@ export function records(m: MakerMap): RawMap & { decorations: MapDecor[]; sprite
     if (n.ev === 5) ref = 8001;
     if (n.ev === 4) ref = 8002;
     if (!lot && coRef.has(n.id)) ref = coRef.get(n.id)!;
-    if (n.ev) aux = AUX[n.ev] ?? 0; else if (!lot) aux = 33;
-    const water = isWater(m.cells[Math.floor(n.cy + .5) * m.w + Math.floor(n.cx + .5)]);
+    // (a blank square shows the little yellow dot; on the sea chart a plot's squares too — there is no road at sea to show
+    // where they are: the user 2026-12-01 「黃色的路圓點別弄成透明的，不然不知道哪裡有路」)
+    if (n.ev) aux = AUX[n.ev] ?? 0; else if (!lot || m.sea) aux = 33;
+    const water = !m.sea && isWater(m.cells[Math.floor(n.cy + .5) * m.w + Math.floor(n.cx + .5)]);
     const status = (n.ev | (water ? 0x80000000 : 0)) >>> 0;
     const links = n.links.map(id => ids.get(id) ?? 0).filter(Boolean).slice(0, 4);
     while (links.length < 4) links.push(0);
@@ -171,7 +174,7 @@ export function records(m: MakerMap): RawMap & { decorations: MapDecor[]; sprite
     return { id: i + 1, raw_hex: hex(b), ...(l.name ? { name: l.name } : {}) };
   });
   // (the world is square, its side the longer one: see squared)
-  return { map_id: 0, name: m.name, width: Math.max(m.w, m.h) * CELL, nodes, lands, facilities, companies, landscapes: [], decorations: [], sprites: {}, step_marks: true, landscape_scale: [], pad_scale: PAD_SCALE, ...(m.reveal ? { reveal: true } : {}), ...padImages(m, ids), ...(m.crowd?.kinds.length ? { walkers: m.crowd.paths, walker_kinds: m.crowd.kinds, walker_hot: m.crowd.hot ?? [], ...(m.crowd.areas?.length ? { walker_areas: m.crowd.areas } : {}) } : {}), ...(m.builds ? { build_sprites: m.builds } : {}), ...(m.rules ? { theme: m.rules } : {}), ...(m.specials ? { specials: Object.fromEntries(Object.entries(m.specials).flatMap(([k, v]) => (ids.has(Number(k)) ? [[String(ids.get(Number(k))), v]] : []))) } : {}),
+  return { map_id: 0, name: m.name, width: Math.max(m.w, m.h) * CELL, nodes, lands, facilities, companies, landscapes: [], decorations: [], sprites: {}, step_marks: true, landscape_scale: [], pad_scale: PAD_SCALE, ...(m.reveal ? { reveal: true } : {}), ...(m.sea ? { sea: true } : {}), ...padImages(m, ids), ...(m.crowd?.kinds.length ? { walkers: m.crowd.paths, walker_kinds: m.crowd.kinds, walker_hot: m.crowd.hot ?? [], ...(m.crowd.areas?.length ? { walker_areas: m.crowd.areas } : {}) } : {}), ...(m.builds ? { build_sprites: m.builds } : {}), ...(m.rules ? { theme: m.rules } : {}), ...(m.specials ? { specials: Object.fromEntries(Object.entries(m.specials).flatMap(([k, v]) => (ids.has(Number(k)) ? [[String(ids.get(Number(k))), v]] : []))) } : {}), ...(m.seaKeys ? { sea_keys: Object.fromEntries(Object.entries(m.seaKeys).flatMap(([k, v]) => (ids.has(Number(k)) ? [[String(ids.get(Number(k))), v]] : []))) } : {}),
     stock_group: m.stocks?.group ?? 0, ...(m.stocks?.names.some(Boolean) || binds.size ? { stock_names: stockNames(m) } : {}) };
 }
 
@@ -299,7 +302,7 @@ export async function prepareMakerMap(m: MakerMap, at?: number): Promise<{ mapId
     if (cur && playHash(cur) === hash) { cur.cleared = hash; saveMap(cur); }
   }, m.name);
   const sw = gameSwitches(m);
-  return { mapId: id, extra: { ...(gameDeck(m) ? { deck: gameDeck(m) } : {}), ...(sw ? { mapRules: sw } : {}), ...(m.rules ? { ruleSet: m.rules } : {}) } };
+  return { mapId: id, extra: { ...(gameDeck(m) ? { deck: gameDeck(m) } : {}), ...(sw ? { mapRules: sw } : {}), ...(m.rules ? { ruleSet: m.rules } : {}), ...(gamePlots(m) && !m.rules ? { plots: gamePlots(m) } : {}) } };
 }
 
 /**

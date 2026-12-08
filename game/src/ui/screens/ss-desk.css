@@ -1,0 +1,526 @@
+/*
+ * 盛世起航 · the sea places' counter (ss-desk.ts), the bright red-and-gold look (the user 2026-12-02 chose concept B):
+ * the painting full-bleed, the hostess large, cream cards floating on it, one big red button. Landscape 1600 × 900,
+ * upright 900 × 1600. (.fx-scene resets buttons and pictures to position: absolute — undone here first.)
+ */
+.ssd-ov { position: absolute; inset: 0; z-index: 60; background: rgba(6, 18, 34, .6); }
+.fx-scene.ssd-scene { --cream: #fff8ea; --line: #f1d9a6; --ink: #4a2c12; --soft: #8a6a45; --red: #d8322d; --red2: #b01d22; --gold: #f6c453;
+  position: absolute; left: 50%; top: 50%; transform-origin: 50% 50%; overflow: hidden; border-radius: 30px; color: var(--ink); font-size: 26px; }
+.fx-scene.ssd-scene button { position: relative; font: inherit; color: inherit; cursor: pointer; }
+.fx-scene.ssd-scene img { position: relative; pointer-events: none; }
+
+/* ---- the place: painting, hostess, her words ---- */
+.ssd-bg { position: absolute; inset: 0; background: linear-gradient(180deg, #9bd6f2 0%, #6ab8e2 45%, #2a7bb4 46%, #17558c 100%); }
+.ssd-bg-pic { position: absolute; inset: 0; background-size: cover; background-position: center; }
+.ssd-girl { position: absolute; left: 0; bottom: 0; width: 640px; height: 860px; }
+.fx-scene.ssd-scene img.ssd-host { position: absolute; left: 0; bottom: 0; width: 100%; height: 100%; object-fit: contain; object-position: 30% 100%;
+  filter: drop-shadow(0 10px 18px rgba(40, 20, 0, .35)); }
+.ssd-say { position: absolute; left: 400px; top: 110px; max-width: 420px; padding: 18px 26px; background: #fff; border-radius: 28px; color: #b3262b;
+  font-size: 27px; line-height: 1.4; font-weight: 700; box-shadow: 0 8px 22px rgba(80, 40, 0, .22); z-index: 3; }
+.ssd-say::after { content: ''; position: absolute; left: 34px; bottom: -18px; width: 30px; height: 30px; background: #fff; border-radius: 0 0 26px 0; transform: skewX(28deg); }
+
+/* ---- the top bar: the place's name, the resources as pills ---- */
+.ssd-top { position: absolute; left: 28px; right: 28px; top: 22px; display: flex; align-items: center; justify-content: space-between; gap: 14px; z-index: 4; }
+.ssd-title { padding: 8px 30px 10px; color: #fff3cf; font-size: 34px; font-weight: 700; letter-spacing: 4px; white-space: nowrap;
+  background: linear-gradient(#e8473c, var(--red2)); border: 3px solid #ffd98a; border-radius: 999px; box-shadow: 0 5px 0 #8f1418, 0 10px 18px rgba(120, 20, 20, .3); }
+.ssd-res { display: flex; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
+.ssd-pill { display: flex; align-items: center; gap: 8px; padding: 6px 18px 6px 8px; background: rgba(255, 250, 238, .95); border: 2px solid var(--line);
+  border-radius: 999px; box-shadow: 0 4px 10px rgba(80, 40, 0, .18); font-size: 26px; }
+.ssd-pill b { font-weight: 800; font-variant-numeric: tabular-nums; }
+.ssd-pill small { font-size: 20px; color: var(--soft); margin-left: -4px; }
+.ssd-i, .ssd-coin { display: inline-block; flex: none; width: 34px; height: 34px; background: center / contain no-repeat; vertical-align: -7px; }
+.ssd-coin { width: 26px; height: 26px; vertical-align: -4px; margin-right: 5px; }
+.ssd-coin, .ssd-i-cash { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%23f6c544' stroke='%23a8741a' stroke-width='2'/%3E%3Ccircle cx='16' cy='16' r='10.5' fill='none' stroke='%23fff3c4' stroke-width='1.6'/%3E%3Crect x='11.5' y='11.5' width='9' height='9' rx='1.2' fill='%23a8741a'/%3E%3C/svg%3E"); }
+.ssd-i-hold { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='3' y='7' width='26' height='21' rx='3' fill='%23c98a4a' stroke='%237a4a1c' stroke-width='2'/%3E%3Cpath d='M3 14h26M3 21h26M12 7v21M20 7v21' stroke='%237a4a1c' stroke-width='1.6'/%3E%3Crect x='3' y='7' width='26' height='5' rx='2' fill='%23e3ab6a' opacity='.7'/%3E%3C/svg%3E"); }
+.ssd-i-sup { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M9 4h14c3 6 3 18 0 24H9C6 22 6 10 9 4z' fill='%23b9783a' stroke='%236a3d14' stroke-width='2'/%3E%3Cpath d='M7 11h18M7 21h18' stroke='%23e9c36a' stroke-width='3'/%3E%3Cpath d='M16 13c3 4 3 6 0 7-3-1-3-3 0-7z' fill='%237cc8f2'/%3E%3C/svg%3E"); }
+.ssd-i-rep { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M10 18l-4 11 6-3 4 5 4-5 6 3-4-11z' fill='%23d8322d'/%3E%3Ccircle cx='16' cy='13' r='10.5' fill='%23f6c544' stroke='%23a8741a' stroke-width='2'/%3E%3Cpath d='M16 6.5l2 4.3 4.7.6-3.4 3.2.9 4.6L16 17l-4.2 2.2.9-4.6-3.4-3.2 4.7-.6z' fill='%23fff3c4'/%3E%3C/svg%3E"); }
+
+/* ---- the content: no frame, cream cards on a soft wash ---- */
+.ssd-panel { position: absolute; right: 30px; top: 96px; bottom: 26px; width: 800px; display: flex; flex-direction: column; justify-content: flex-end; z-index: 2; }
+.ssd-panel::before { content: ''; position: absolute; inset: -40px -30px -26px -90px; z-index: -1; pointer-events: none;
+  background: linear-gradient(90deg, transparent, rgba(255, 246, 228, .82) 14%, rgba(255, 246, 228, .92)); }
+.ssd-list { flex: 0 1 auto; min-height: 0; overflow-y: auto; padding: 8px 6px; -webkit-overflow-scrolling: touch; }
+.ssd-list.empty { display: none; }
+.ssd-foot { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 10px 18px; padding: 12px 0 2px; }
+
+/* the buttons: ONE loud red pill (a second quieter one beside it), the way out a text link */
+.fx-scene.ssd-scene .ssd-btn { min-width: 300px; padding: 14px 54px 18px 44px; border-radius: 999px; color: #fff; font-size: 36px; font-weight: 800; letter-spacing: 6px;
+  background: linear-gradient(#f2503f, var(--red2)); border: 4px solid #ffd98a; box-shadow: 0 7px 0 #8f1418, 0 14px 26px rgba(160, 20, 20, .38);
+  text-shadow: 0 2px 0 rgba(110, 10, 10, .6); display: flex; align-items: center; justify-content: center; gap: 12px; transition: transform .1s, filter .1s; }
+.fx-scene.ssd-scene .ssd-btn::after { content: '›'; position: absolute; right: 22px; top: 50%; transform: translateY(-58%); font-size: 40px; opacity: .9; }
+.fx-scene.ssd-scene .ssd-btn small { font-size: 22px; font-weight: 700; letter-spacing: 0; padding: 2px 12px; border-radius: 999px; background: rgba(0, 0, 0, .18); }
+/* a button with its picture (a village's three buildings): the medallion at the left end, a little over the button's edge */
+.fx-scene.ssd-scene .ssd-btn.ssd-has-ico { padding-left: 96px; }
+.fx-scene.ssd-scene .ssd-btn .ssd-btn-ico { position: absolute; left: -6px; top: 50%; width: 92px; height: 92px; transform: translateY(-52%); object-fit: contain; pointer-events: none; filter: drop-shadow(0 4px 4px rgba(60, 20, 0, .35)); }
+.fx-scene.ssd-scene .ssd-btn:active { transform: translateY(4px); box-shadow: 0 3px 0 #8f1418, 0 6px 12px rgba(160, 20, 20, .3); }
+.fx-scene.ssd-scene .ssd-btn:disabled { filter: grayscale(.75) brightness(1.05); opacity: .7; cursor: default; }
+.fx-scene.ssd-scene .ssd-btn.ssd-sellall, .fx-scene.ssd-scene .ssd-btn.ssd-fill { min-width: 0; padding: 12px 30px 14px; color: var(--red2); font-size: 28px; letter-spacing: 2px; text-shadow: none;
+  background: var(--cream); border: 3px solid var(--gold); box-shadow: 0 5px 0 #caa04a, 0 10px 18px rgba(120, 80, 0, .2); }
+.fx-scene.ssd-scene .ssd-btn.ssd-sellall::after, .fx-scene.ssd-scene .ssd-btn.ssd-fill::after { content: none; }
+.fx-scene.ssd-scene .ssd-btn.ssd-sellall small, .fx-scene.ssd-scene .ssd-btn.ssd-fill small { background: rgba(200, 140, 30, .18); }
+.fx-scene.ssd-scene .ssd-btn.ghost { order: 9; flex-basis: 100%; min-width: 0; padding: 4px 0 0; background: none; border: 0; box-shadow: none; color: var(--soft);
+  font-size: 25px; font-weight: 400; letter-spacing: 4px; text-shadow: none; }
+.fx-scene.ssd-scene .ssd-btn.ghost::after { content: none; }
+.fx-scene.ssd-scene .ssd-btn.ghost::before { content: ''; position: absolute; left: 50%; top: 58%; width: 340px; height: 1px; transform: translateX(-50%);
+  background: linear-gradient(90deg, transparent, var(--soft) 18%, transparent 30%, transparent 70%, var(--soft) 82%, transparent); opacity: .7; }
+
+/* a cream card (rows, tiles, strips) */
+.ssd-row, .fx-scene.ssd-scene .ssd-menu-btn, .fx-scene.ssd-scene .ssq-card, .ssq-detail, .ssd-sum, .ssd-hold, .ssd-tip, .ssq-mine, .ssd-pl, .ssd-nw, .ssd-empty {
+  background: var(--cream); border: 2px solid var(--line); border-radius: 22px; box-shadow: 0 6px 14px rgba(110, 60, 10, .16); }
+
+/* ---- a port's menu: four big tiles ---- */
+.ssd-menu { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; padding: 6px 2px 10px; }
+.fx-scene.ssd-scene .ssd-menu-btn { display: flex; align-items: center; gap: 16px; padding: 20px 22px; text-align: left; transition: transform .12s, box-shadow .12s; }
+.fx-scene.ssd-scene .ssd-menu-btn:active { transform: translateY(3px) scale(.98); }
+.fx-scene.ssd-scene .ssd-menu-btn img { width: 112px; height: 112px; object-fit: contain; flex: none; filter: drop-shadow(0 4px 5px rgba(60, 30, 0, .3)); }
+.ssd-menu-btn span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ssd-menu-btn b { font-size: 40px; font-weight: 800; letter-spacing: 2px; white-space: nowrap; }
+.ssd-menu-btn small { font-size: 20px; color: var(--soft); line-height: 1.3; }
+.ssd-m-sell b { color: #1f8a46; } .ssd-m-buy b { color: #d0661a; } .ssd-m-supply b { color: #1f6fa8; } .ssd-m-prices b { color: #8a4aa8; }
+
+/* ---- a page: back, the rows ---- */
+.fx-scene.ssd-scene .ssd-back { display: flex; align-items: center; gap: 16px; margin: 0 0 10px 2px; padding: 0; background: none; border: 0; }
+/* the way back: a red button that says so (the user 2026-12-06: 「返回的那個按鈕做的不是很明顯」), the page's name beside it */
+.ssd-back-go { display: flex; align-items: center; gap: 6px; padding: 8px 26px 10px 12px; border-radius: 999px; color: #fff; font-size: 28px; font-weight: 800;
+  background: linear-gradient(#f4604e, var(--red2)); border: 3px solid #fff3d6; box-shadow: 0 5px 0 #8a1c12, 0 8px 14px rgba(110, 30, 10, .3); }
+.ssd-back:active .ssd-back-go { transform: translateY(3px); box-shadow: 0 2px 0 #8a1c12, 0 4px 8px rgba(110, 30, 10, .3); }
+.ssd-back-go i { width: 34px; height: 34px; display: flex; align-items: center; justify-content: center; }
+.ssd-back-go i::before { content: '‹'; color: #fff; font-style: normal; font-size: 40px; font-weight: 800; margin-top: -8px; }
+/* (a long page reaches up over the painting, where the panel's ground has faded out: the page's name on its own plate —
+   the user 2026-12-07: 「物價頁面頂部那裡字體看不清楚」) */
+.ssd-back b { font-size: 30px; font-weight: 800; padding: 6px 24px 8px; border-radius: 999px; background: var(--cream); border: 2px solid var(--line); box-shadow: 0 3px 8px rgba(110, 60, 10, .16); }
+.ssd-row { display: grid; grid-template-columns: 86px minmax(0, 1fr) 250px; column-gap: 16px; align-items: center; padding: 12px 22px 12px 16px; margin: 0 0 10px; }
+.ssd-row.off { opacity: .62; }
+.ssd-row.picked { border-color: var(--red); box-shadow: 0 0 0 2px var(--red), 0 8px 18px rgba(200, 50, 30, .28); }
+.fx-scene.ssd-scene .ssd-row .ssd-ico { width: 86px; height: 86px; object-fit: contain; pointer-events: auto; cursor: pointer; filter: drop-shadow(0 4px 4px rgba(60, 30, 0, .28)); }
+.ssd-info { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.ssd-name { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; font-size: 30px; font-weight: 800; line-height: 1.15; cursor: pointer; }
+.ssd-cls, .ssd-more, .ssd-ext, .ssd-qk { padding: 2px 10px; border-radius: 999px; font-size: 17px; font-weight: 700; line-height: 1.4; color: #fff; white-space: nowrap; }
+.ssd-cls { background: #3d8fc4; } .ssd-ext { background: #e08a2a; }
+.ssd-more { background: none; color: #3d8fc4; border: 2px solid #3d8fc4; padding: 0 9px; }
+.ssd-row.open .ssd-more { background: #3d8fc4; color: #fff; }
+.ssd-price { font-size: 20px; line-height: 1.25; color: var(--soft); }
+.ssd-price b { font-size: 32px; font-weight: 800; color: var(--red2); font-variant-numeric: tabular-nums; margin-right: 10px; }
+.ssd-price small { font-size: 18px; white-space: nowrap; }
+.ssd-note { font-size: 17px; line-height: 1.3; color: #c0561a; }
+.ssd-about { margin-top: 6px; padding: 8px 12px; font-size: 20px; line-height: 1.5; color: var(--ink); background: #fbeed2; border-radius: 12px; }
+.ssd-act { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.ssd-n { text-align: right; font-size: 20px; color: var(--soft); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ssd-n b { font-size: 26px; color: var(--ink); }
+.ssd-off { text-align: right; font-size: 21px; color: var(--soft); }
+.ssd-gain, .ssd-loss { display: block; font-size: 19px; font-weight: 800; }
+.ssd-gain { color: #1f8a46; } .ssd-loss { color: #c0392b; }
+/* the slider: a fat track that fills red, a big thumb */
+.fx-scene.ssd-scene .ssd-range { -webkit-appearance: none; appearance: none; width: 100%; height: 40px; margin: 0; background: none; cursor: pointer; }
+.ssd-range::-webkit-slider-runnable-track { height: 14px; border-radius: 999px; background: linear-gradient(90deg, #f2503f var(--p, 0%), #ecdcba var(--p, 0%)); box-shadow: inset 0 2px 3px rgba(80, 40, 0, .25); }
+.ssd-range::-webkit-slider-thumb { -webkit-appearance: none; width: 38px; height: 38px; margin-top: -12px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff, #ffe9b0 40%, #f6c453);
+  border: 3px solid var(--red2); box-shadow: 0 3px 6px rgba(80, 30, 0, .4); }
+.ssd-range::-moz-range-track { height: 14px; border-radius: 999px; background: linear-gradient(90deg, #f2503f var(--p, 0%), #ecdcba var(--p, 0%)); }
+.ssd-range::-moz-range-thumb { width: 34px; height: 34px; border-radius: 50%; background: #ffe9b0; border: 3px solid var(--red2); }
+.ssd-sum { margin: 2px 6px 0; padding: 10px 22px; text-align: center; font-size: 24px; color: var(--soft); border-radius: 999px; }
+.ssd-sum b { font-size: 30px; color: var(--red2); font-weight: 800; }
+.ssd-sum em { font-style: normal; color: #c0392b; font-weight: 800; }
+.ssd-empty { padding: 18px 22px; font-size: 22px; color: var(--soft); margin-bottom: 10px; }
+
+/* the price list */
+/* the 塘報 in force, above the prices they move */
+.ssd-news { margin-bottom: 12px; }
+.ssd-news-h { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 14px; font-size: 26px; font-weight: 800; letter-spacing: 2px; padding: 8px 18px 10px; margin-bottom: 8px;
+  border-radius: 16px; background: var(--cream); border: 2px solid var(--line); box-shadow: 0 3px 8px rgba(110, 60, 10, .12); }
+.ssd-news-h small { font-size: 20px; font-weight: 400; letter-spacing: 0; color: var(--ink); }
+.ssd-nw { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 14px; padding: 10px 16px; margin-bottom: 8px; border-radius: 16px; box-shadow: 0 3px 8px rgba(110, 60, 10, .12); font-size: 22px; }
+.ssd-nw b { font-weight: 800; white-space: nowrap; }
+.ssd-nw span { flex: 1; min-width: 12em; color: var(--red2); font-weight: 700; }
+.ssd-nw em { font-style: normal; font-size: 19px; color: var(--soft); white-space: nowrap; }
+.ssd-buys-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; }
+.ssd-pl { display: grid; grid-template-columns: 48px minmax(0, 1fr) auto auto; align-items: center; gap: 0 6px; padding: 6px 14px 6px 8px; border-radius: 16px; box-shadow: 0 3px 8px rgba(110, 60, 10, .12); font-size: 22px; }
+.fx-scene.ssd-scene .ssd-pl img { width: 48px; height: 48px; object-fit: contain; grid-row: 1 / 3; }
+.ssd-pl span { min-width: 0; white-space: nowrap; font-weight: 700; line-height: 1.15; }
+/* where it is made, on its own line under the name and the price (the whole name of the port must be read) */
+.ssd-pl small { grid-column: 2 / 5; font-size: 19px; line-height: 1.2; color: var(--soft); white-space: nowrap; }
+/* what a quest in hand asks for: first, a whole line each, framed red, with a tag */
+.ssd-pl.quest { grid-column: 1 / -1; outline: 2px solid var(--red2); outline-offset: -2px; }
+.ssd-pl span i { font-style: normal; font-size: 16px; font-weight: 700; margin-left: 10px; padding: 1px 9px; border-radius: 10px; color: #fff; background: var(--red2); vertical-align: 2px; }
+.ssd-pl b { color: var(--red2); font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ssd-pl .ssd-coin { width: 20px; height: 20px; margin-right: 0; }
+
+/* the supplies page: the hold, slot by slot */
+.ssd-hold { margin: 0 0 10px; padding: 14px 18px 16px; }
+.ssd-hold-head { font-size: 22px; font-weight: 700; color: var(--soft); margin-bottom: 10px; }
+.ssd-hold-cells { display: grid; grid-template-columns: repeat(10, 1fr); gap: 7px; }
+.ssd-hold-cells i { aspect-ratio: 1; border-radius: 12px; display: flex; align-items: center; justify-content: center; background: #f6e7c4; border: 2px solid #e2c48a; }
+.ssd-hold-cells i.e { background: none; border: 2px dashed #dcc594; }
+.ssd-hold-cells i.s { background: #d4ecfa; border-color: #7db9de; }
+/* a supply that sells back at a tap: a small 賣 tag on its corner */
+.ssd-hold-cells i.s.back { position: relative; cursor: pointer; }
+.ssd-hold-cells i.s.back:active { transform: scale(.92); }
+.ssd-hold-cells i.s.back em { position: absolute; right: -6px; top: -8px; min-width: 30px; padding: 1px 5px 2px; border-radius: 999px; background: linear-gradient(#f4604e, var(--red2)); color: #fff;
+  font-style: normal; font-size: 18px; font-weight: 800; line-height: 1.2; text-align: center; border: 2px solid #fff3d6; pointer-events: none; }
+.ssd-hold-cells i.new { background: #9fd8f8; border-color: #2a86c4; box-shadow: 0 0 10px rgba(40, 150, 230, .8); }
+.fx-scene.ssd-scene .ssd-hold-cells img { width: 86%; height: 86%; object-fit: contain; }
+.ssd-tip { padding: 12px 20px; font-size: 20px; line-height: 1.5; color: var(--soft); box-shadow: none; background: rgba(255, 248, 234, .75); }
+
+/* the yard's upgrades */
+.ssd-up .ssd-act { align-items: stretch; gap: 8px; }
+.ssd-up .ssd-n { text-align: center; font-size: 26px; font-weight: 800; color: var(--red2); }
+.fx-scene.ssd-scene .ssd-up .ssd-go { padding: 8px 0 10px; border-radius: 999px; color: #fff; font-size: 26px; font-weight: 800; letter-spacing: 4px;
+  background: linear-gradient(#f2503f, var(--red2)); border: 3px solid #ffd98a; box-shadow: 0 5px 0 #8f1418; }
+.fx-scene.ssd-scene .ssd-up .ssd-go:active { transform: translateY(3px); box-shadow: 0 2px 0 #8f1418; }
+.ssd-lv { color: #f0a81e; font-size: 24px; letter-spacing: 1px; text-shadow: 0 1px 0 rgba(120, 70, 0, .35); }
+.ssd-arrow { color: var(--soft); margin: 0 4px; }
+.ssd-up .ssd-price { font-size: 22px; color: var(--ink); }
+.ssd-up .ssd-price b { font-size: 26px; margin: 0; }
+.ssd-up .ssd-note { color: var(--soft); }
+
+/* ---- the 行會: three tall cards, the picked one told below ---- */
+.ssq-mine { margin: 0 0 10px; padding: 8px 18px; font-size: 22px; font-weight: 700; border-radius: 999px; border-color: #9bd3a8; background: #eefaf0; }
+.ssq-mine small { margin-left: 10px; font-size: 18px; font-weight: 400; color: #1f7d43; }
+.ssq-mine .ssd-qk { margin-right: 8px; background: #1f8a46; }
+.ssq-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; padding: 14px 2px 16px; }
+.fx-scene.ssd-scene .ssq-card { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 16px 12px 20px; border-radius: 26px; text-align: center;
+  transition: transform .15s, box-shadow .15s; }
+.fx-scene.ssd-scene .ssq-card.lit { transform: translateY(-10px); border: 4px solid var(--red); background: linear-gradient(#fffdf6, #fff1d6);
+  box-shadow: 0 0 0 3px #ffd98a, 0 0 26px rgba(255, 190, 60, .9), 0 14px 24px rgba(180, 40, 20, .3); }
+.ssq-card .ssd-lv { font-size: 30px; }
+.fx-scene.ssd-scene .ssq-card img { width: 128px; height: 128px; object-fit: contain; margin: 2px 0 4px; filter: drop-shadow(0 6px 6px rgba(60, 30, 0, .3)); }
+.ssq-card b { font-size: 24px; font-weight: 800; line-height: 1.2; margin-top: 4px; }
+.ssq-card small { font-size: 32px; font-weight: 800; color: var(--red2); margin-top: 6px; font-variant-numeric: tabular-nums; }
+.ssd-qk-letter { background: #d8562a; } .ssd-qk-haul { background: #3d8fc4; } .ssd-qk-cargo { background: #c08a1e; } .ssd-qk-find { background: #8a55c0; }
+.ssq-detail { padding: 14px 22px 16px; margin: 0 2px; }
+.ssq-dt { display: none; }
+.ssq-dl { display: flex; gap: 22px; align-items: center; font-size: 22px; color: var(--soft); margin-bottom: 4px; }
+.ssq-dl b { font-size: 26px; color: var(--red2); font-weight: 800; }
+.ssq-dl .ssd-i { width: 26px; height: 26px; vertical-align: -4px; margin-right: 4px; }
+.ssq-dh { font-size: 21px; line-height: 1.45; }
+.ssq-dh em { font-style: normal; font-weight: 700; color: var(--red2); margin-left: 8px; white-space: nowrap; }
+
+/* ---- upright: the hostess on top, the cards below (the painting, a wide picture, behind the top part only) ---- */
+.ssd-scene.tall .ssd-bg-pic { bottom: auto; height: 1060px; -webkit-mask-image: linear-gradient(#000 82%, transparent); mask-image: linear-gradient(#000 82%, transparent); }
+.ssd-scene.tall .ssd-bg { background: linear-gradient(180deg, #9bd6f2 0%, #bfe3f2 40%, #f6ead0 66%, #f6ead0 100%); }
+.ssd-scene.tall .ssd-girl { left: -10px; top: 110px; bottom: auto; width: 560px; height: 800px; }
+.ssd-scene.tall .ssd-say { left: 470px; top: 200px; max-width: 380px; }
+.ssd-scene.tall .ssd-top { flex-direction: column; align-items: stretch; gap: 10px; }
+.ssd-scene.tall .ssd-title { align-self: flex-start; }
+.ssd-scene.tall .ssd-res { position: absolute; right: 0; top: 0; max-width: 560px; }
+.ssd-scene.tall .ssd-panel { left: 26px; right: 26px; width: auto; top: 620px; bottom: 26px; }
+.ssd-scene.tall .ssd-panel::before { inset: 120px -26px -26px -26px; background: linear-gradient(180deg, transparent, rgba(255, 246, 228, .86) 16%, rgba(255, 246, 228, .94)); }
+.ssd-scene.tall .ssd-menu-btn { flex-direction: column; text-align: center; padding: 22px 14px 20px; gap: 8px; }
+.ssd-scene.tall .ssd-menu-btn span { align-items: center; }
+.ssd-scene.tall .ssd-menu-btn img { width: 132px; height: 132px; }
+.ssd-scene.tall .ssq-card img { width: 150px; height: 150px; }
+
+/* ---- its entrance (not when it opens again right after a trade) ---- */
+@keyframes ssd-up { from { opacity: 0; transform: translateY(26px); } }
+@keyframes ssd-in { from { opacity: 0; transform: translateX(-60px); } }
+@keyframes ssd-pop { from { opacity: 0; transform: scale(.6); } 70% { transform: scale(1.06); } }
+.ssd-scene:not(.again) .ssd-girl { animation: ssd-in .4s ease-out backwards; }
+.ssd-scene:not(.again) .ssd-say { animation: ssd-pop .35s .3s ease-out backwards; transform-origin: 10% 100%; }
+.ssd-list > *, .ssd-menu > *, .ssq-cards > * { animation: ssd-up .32s ease-out backwards; }
+.ssd-menu > :nth-child(2), .ssq-cards > :nth-child(2), .ssd-list > :nth-child(2) { animation-delay: .06s; }
+.ssd-menu > :nth-child(3), .ssq-cards > :nth-child(3), .ssd-list > :nth-child(3) { animation-delay: .12s; }
+.ssd-menu > :nth-child(4), .ssd-list > :nth-child(4) { animation-delay: .18s; }
+.ssd-list > :nth-child(n + 5) { animation-delay: .22s; }
+
+/* the way out a real button, big enough to tap (the user 2026-12-02: 「離港按鈕有點小」): a cream pill under the red one */
+.fx-scene.ssd-scene .ssd-btn.ghost { flex-basis: auto; min-width: 280px; margin: 4px 20% 0; padding: 10px 40px 12px; color: var(--red2); font-size: 30px; font-weight: 700; letter-spacing: 6px;
+  background: var(--cream); border: 3px solid var(--gold); box-shadow: 0 5px 0 #caa04a, 0 10px 18px rgba(120, 80, 0, .2); }
+.fx-scene.ssd-scene .ssd-btn.ghost::before { content: none; }
+.fx-scene.ssd-scene .ssd-btn.ghost:active { transform: translateY(3px); box-shadow: 0 2px 0 #caa04a; }
+/* landscape: a lighter wash (the cards are opaque: the painting shows between them) */
+.ssd-scene:not(.tall) .ssd-panel::before { background: linear-gradient(90deg, transparent, rgba(255, 246, 228, .5) 16%, rgba(255, 246, 228, .62)); }
+
+/* a good's story: one strip under the list */
+.ssd-story { margin: 2px 6px 8px; padding: 12px 22px 14px; font-size: 20px; line-height: 1.5; color: var(--ink); background: #fff3d6; border: 2px solid var(--gold); border-radius: 20px;
+  box-shadow: 0 6px 14px rgba(110, 60, 10, .16); animation: ssd-up .25s ease-out backwards; }
+.ssd-story[hidden] { display: none; }
+.ssd-story b { display: inline-block; margin-right: 10px; padding: 0 12px; border-radius: 999px; background: #3d8fc4; color: #fff; font-size: 18px; }
+
+/* ---- the 學院: the 發現物 as cards by grade, the picked one told below ---- */
+.ssf-head { display: flex; justify-content: space-between; margin: 0 4px 8px; font-size: 22px; color: var(--soft); }
+.ssf-head span { padding: 6px 20px; background: var(--cream); border: 2px solid var(--line); border-radius: 999px; box-shadow: 0 4px 10px rgba(110, 60, 10, .14); }
+.ssf-head b { color: var(--red2); font-size: 26px; font-weight: 800; }
+.ssf-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; padding: 10px 2px 12px; }
+.fx-scene.ssd-scene .ssf-card { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 14px 8px 12px; background: var(--cream); border: 3px solid var(--g, var(--line));
+  border-radius: 24px; box-shadow: 0 6px 14px rgba(110, 60, 10, .16); text-align: center; transition: transform .15s, box-shadow .15s; }
+.fx-scene.ssd-scene .ssf-card.lit { transform: translateY(-8px); background: linear-gradient(#fffdf6, #fff1d6); box-shadow: 0 0 0 3px #ffd98a, 0 0 24px var(--g, #ffc040), 0 12px 22px rgba(120, 60, 10, .3); }
+.fx-scene.ssd-scene .ssf-card img { width: 124px; height: 124px; object-fit: contain; filter: drop-shadow(0 5px 5px rgba(60, 30, 0, .3)); }
+.ssf-card b { font-size: 22px; font-weight: 800; line-height: 1.2; }
+.ssf-D { --g: #6fbf73; } .ssf-C { --g: #4a9ad8; } .ssf-B { --g: #9a62d0; } .ssf-A { --g: #f0a81e; } .ssf-S { --g: #e23b32; }
+.ssf-g { display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 38px; border-radius: 50%; color: #fff; font-size: 24px; font-weight: 800;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, .25), inset 0 0 0 2px rgba(255, 255, 255, .55); text-shadow: 0 1px 1px rgba(0, 0, 0, .35); }
+.ssf-card .ssf-g { position: absolute; left: 10px; top: 10px; }
+.ssf-g-D { background: #5aae60; } .ssf-g-C { background: #3d8fc4; } .ssf-g-B { background: #8a55c0; } .ssf-g-A { background: linear-gradient(#ffcf4a, #e89a10); }
+.ssf-g-S { background: linear-gradient(135deg, #ff5a4a, #e0218a 55%, #8a55c0); }
+.ssf-detail { margin: 0 4px 6px; padding: 14px 22px 16px; background: var(--cream); border: 2px solid var(--line); border-radius: 22px; box-shadow: 0 6px 14px rgba(110, 60, 10, .16); }
+.ssf-dt { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.ssf-dt b { font-size: 30px; font-weight: 800; }
+.ssf-reg { font-size: 19px; color: var(--soft); }
+.ssf-about { margin: 8px 0 10px; font-size: 21px; line-height: 1.5; }
+.ssf-pay { display: flex; flex-wrap: wrap; gap: 8px 14px; font-size: 20px; color: var(--soft); }
+.ssf-pay span { padding: 4px 16px; border-radius: 999px; background: #f6ead0; white-space: nowrap; }
+.ssf-pay span.on { background: #ffe9c9; color: var(--ink); box-shadow: inset 0 0 0 2px var(--gold); }
+.ssf-pay b { color: var(--red2); font-size: 24px; font-weight: 800; }
+.ssf-pay .ssd-i { width: 24px; height: 24px; vertical-align: -4px; }
+.ssd-scene.tall .ssf-card img { width: 150px; height: 150px; }
+.ssd-scene:not(.tall) .ssf-card img { width: 96px; height: 96px; }
+.ssd-scene:not(.tall) .ssf-card { padding: 10px 8px 8px; }
+.ssd-scene:not(.tall) .ssf-about { font-size: 19px; margin: 4px 0 8px; }
+.ssf-cards > * { animation: ssd-up .32s ease-out backwards; }
+.ssf-cards > :nth-child(2) { animation-delay: .05s; } .ssf-cards > :nth-child(3) { animation-delay: .1s; } .ssf-cards > :nth-child(n + 4) { animation-delay: .15s; }
+
+/* the 學院's cards by how many there are (the user 2026-12-03: 「1 件是什麼樣子？12 件是什麼樣子？」) */
+.ssf-card small { display: none; }
+.ssf-n-one { grid-template-columns: minmax(0, 620px); justify-content: center; }
+/* one find alone: all of it in the middle — the picture, its name under it (the user 2026-12-03: 「這個發現物是不是可以居中呢」) */
+.fx-scene.ssd-scene .ssf-n-one .ssf-card { flex-direction: column; justify-content: center; gap: 4px; padding: 16px 30px 14px; text-align: center; }
+.fx-scene.ssd-scene .ssf-n-one .ssf-card img { width: 200px; height: 200px; }
+.ssf-n-one .ssf-card b { font-size: 38px; }
+.ssf-n-one .ssf-card small { display: block; font-size: 22px; color: var(--soft); }
+.ssf-n-one .ssf-card .ssf-g { width: 52px; height: 52px; font-size: 32px; left: 16px; top: 16px; }
+.ssf-n-two { grid-template-columns: repeat(2, minmax(0, 300px)); justify-content: center; }
+.ssf-n-many { grid-template-columns: repeat(4, 1fr); gap: 10px; padding-top: 6px; }
+.fx-scene.ssd-scene .ssf-n-many .ssf-card { padding: 8px 4px 8px; border-radius: 18px; }
+.fx-scene.ssd-scene .ssf-n-many .ssf-card img, .ssd-scene.tall .ssf-n-many .ssf-card img { width: 100px; height: 100px; }
+.ssd-scene:not(.tall) .ssf-n-many .ssf-card img { width: 70px; height: 70px; }
+.ssf-n-many .ssf-card b { font-size: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.ssf-n-many .ssf-card .ssf-g { width: 30px; height: 30px; font-size: 19px; left: 6px; top: 6px; }
+.fx-scene.ssd-scene .ssf-n-many .ssf-card.lit { transform: translateY(-4px); }
+/* more than a page: the list scrolls, its foot fading out says so */
+.ssd-list.more { -webkit-mask-image: linear-gradient(#000 calc(100% - 46px), transparent); mask-image: linear-gradient(#000 calc(100% - 46px), transparent); padding-bottom: 30px; }
+/* landscape, many: a little tighter so twelve and the telling fit without scrolling */
+.ssd-scene:not(.tall) .ssf-n-many { gap: 8px; padding: 2px 2px 8px; }
+.ssd-scene:not(.tall) .ssf-n-many .ssf-card { padding: 5px 4px 5px; }
+.ssd-scene:not(.tall) .ssf-n-many .ssf-card img { width: 58px; height: 58px; }
+.ssd-scene:not(.tall) .ssf-head { margin-bottom: 4px; font-size: 19px; }
+.ssd-scene:not(.tall) .ssf-head span { padding: 3px 16px; }
+.ssd-scene:not(.tall) .ssf-detail { padding: 10px 20px 12px; }
+.ssd-scene:not(.tall) .ssf-dt b { font-size: 26px; }
+.ssd-scene:not(.tall) .ssd-say { left: 390px; max-width: 350px; }
+.ssf-head span.full { border-color: var(--red); color: var(--red2); font-weight: 700; }
+/* a place with no hostess painted (a village): the bubble moves to the left edge */
+.ssd-scene.nohost .ssd-girl { display: none; }
+.ssd-scene.nohost .ssd-say, .ssd-scene.nohost:not(.tall) .ssd-say { left: 70px; max-width: 520px; }
+.ssd-scene.nohost.tall .ssd-say { left: 60px; top: 300px; max-width: 720px; }
+/* a line of what just happened (a village: the feast, the villagers' mood) */
+.ssd-notice { align-self: center; margin: 0 0 14px; padding: 10px 30px; font-size: 24px; color: var(--ink); text-align: center; background: var(--cream); border: 2px solid var(--line);
+  border-radius: 999px; box-shadow: 0 4px 10px rgba(110, 60, 10, .14); }
+/* big news of a stop (chosen 村長): a red plate with a gold rim, the words large */
+.ssd-banner { align-self: center; display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; gap: 4px 18px; margin: 0 0 12px; padding: 12px 40px 14px; text-align: center; color: #fff;
+  background: linear-gradient(#ee4d32, #b81f14); border: 4px solid #ffd978; border-radius: 26px; box-shadow: 0 6px 16px rgba(120, 30, 0, .32); }
+.ssd-banner b { font-size: 38px; font-weight: 800; letter-spacing: 3px; text-shadow: 0 2px 0 rgba(90, 10, 0, .5); }
+.ssd-banner span { font-size: 26px; font-weight: 700; color: #ffe9a8; }
+.ssd-scene.ssf-reveal .ssd-banner { animation: ssf-stamp .45s 1.4s cubic-bezier(.3, 1.5, .5, 1) backwards; }
+/* the find a quest asks for */
+.ssf-q { position: absolute; right: 8px; top: 8px; padding: 2px 10px; font-style: normal; font-size: 17px; font-weight: 700; color: #fff; background: var(--red); border-radius: 999px; }
+.ssf-pay span.ssf-quest { background: #ffe1dc; color: var(--red2); font-weight: 700; }
+/* a find just made (a village, ss-desk.ts reveal): the card bursts in with a flash, rays turn behind the picture, sparks fly,
+   a ribbon drops on its top edge, the grade is stamped; the story and the button come after */
+.fx-scene.ssd-scene .ssf-shown .ssf-card { position: relative; overflow: hidden; pointer-events: none; animation: ssf-burst .65s .3s cubic-bezier(.2, 1.5, .4, 1) backwards; }
+.ssf-rays { position: absolute; left: 50%; top: 116px; width: 1000px; height: 1000px; margin: -500px 0 0 -500px; border-radius: 50%; pointer-events: none; opacity: .8;
+  background: repeating-conic-gradient(from 0deg, rgba(255, 214, 110, .75) 0 9deg, rgba(255, 214, 110, 0) 9deg 22.5deg);
+  -webkit-mask-image: radial-gradient(circle, #000 0, rgba(0, 0, 0, .55) 26%, transparent 60%); mask-image: radial-gradient(circle, #000 0, rgba(0, 0, 0, .55) 26%, transparent 60%);
+  animation: ssf-spin 16s linear infinite; }
+.fx-scene.ssd-scene .ssf-shown .ssf-card > img { position: relative; z-index: 1; filter: drop-shadow(0 0 16px #fff6c8) drop-shadow(0 6px 8px rgba(90, 50, 0, .3)); animation: ssf-pic .75s .55s cubic-bezier(.2, 1.7, .4, 1) backwards; }
+.ssf-shown .ssf-card > b, .ssf-shown .ssf-card > small { position: relative; z-index: 1; animation: ssf-rise .4s .95s ease-out backwards; }
+.ssf-shown .ssf-card .ssf-g { z-index: 2; animation: ssf-stamp .45s 1.1s cubic-bezier(.3, 1.5, .5, 1) backwards; }
+.ssf-flash { position: absolute; left: 0; top: 0; right: 0; bottom: 0; z-index: 3; background: #fff; pointer-events: none; animation: ssf-flash .75s .3s ease-out both; }
+.ssf-fx { position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: 6; pointer-events: none; }
+.ssf-cards.ssf-shown { position: relative; padding-top: 36px; }
+.ssf-new { position: absolute; left: 50%; top: 36px; z-index: 4; transform: translate(-50%, -55%); padding: 4px 30px 6px; white-space: nowrap; font-style: normal; font-size: 30px; font-weight: 800; letter-spacing: 6px; color: #fff3cf;
+  background: linear-gradient(#e8473c, #b01d22); border: 3px solid #ffd98a; border-radius: 999px; box-shadow: 0 4px 0 #8f1418, 0 8px 14px rgba(120, 20, 20, .35); animation: ssf-new .6s .75s cubic-bezier(.3, 1.6, .5, 1) backwards; }
+.ssd-list > .ssf-shown { animation: none; }   /* (the card is measured for the sparks: it must not be sliding) */
+.ssf-spark { position: absolute; width: 40px; height: 40px; margin: -20px 0 0 -20px; background: radial-gradient(circle, #fffbe0 0 16%, #ffd640 50%, #ff9d1e); opacity: 0;
+  -webkit-clip-path: polygon(50% 0, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%); clip-path: polygon(50% 0, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%);
+  animation: ssf-spark 1.1s var(--d, .5s) cubic-bezier(.15, .7, .3, 1) both; }
+.ssd-scene.ssf-reveal .ssf-detail { animation: ssf-rise .4s 1.3s ease-out backwards; }
+.ssd-scene.ssf-reveal .ssd-notice { animation: ssf-rise .4s 1.45s ease-out backwards; }
+.ssd-scene.ssf-reveal .ssd-foot { animation: ssf-rise .4s 1.6s ease-out backwards; }
+@keyframes ssf-burst { from { transform: scale(.25); opacity: 0; } }
+@keyframes ssf-pic { from { transform: scale(.3) rotate(-14deg); opacity: 0; } }
+@keyframes ssf-stamp { from { transform: scale(3.2); opacity: 0; } }
+@keyframes ssf-flash { from { opacity: .95; } to { opacity: 0; } }
+@keyframes ssf-spin { to { transform: rotate(360deg); } }
+@keyframes ssf-rise { from { transform: translateY(16px); opacity: 0; } }
+@keyframes ssf-new { from { transform: translate(-50%, -55%) scale(.2); opacity: 0; } }
+@keyframes ssf-spark { 0% { transform: translate(0, 0) scale(.2) rotate(0); opacity: 0; } 15% { opacity: 1; } 70% { opacity: 1; }
+  100% { transform: translate(var(--x), var(--y)) scale(var(--s, 1)) rotate(200deg); opacity: 0; } }
+/* a village with nothing to list (the ask, a feast that found nothing): the painting and the villager fill the screen, the
+   villager large and close. Upright she stands to the very foot of the screen and the line and buttons float over her skirt
+   (the user 2026-12-03: 「標籤、框架都浮在人的下半部分上面，不要讓人感覺出人物下半部分是個整齊的裁切」; then 「橫屏太空了、
+   豎屏太靠下了」: larger and higher both ways, the buttons larger sideways) */
+.ssd-scene.tall.ssd-village:not(.ssf-reveal) .ssd-bg-pic { height: 1420px; }
+.ssd-scene.tall.ssd-village:not(.ssf-reveal) .ssd-girl { left: -30px; top: 370px; width: 864px; height: 1230px; }
+.ssd-scene.tall.ssd-village:not(.ssf-reveal) .ssd-say { top: 330px; left: 490px; max-width: 370px; }
+.ssd-scene.tall.ssd-village:not(.ssf-reveal) .ssd-panel { top: 940px; bottom: 225px; }
+.ssd-scene.ssd-village:not(.ssf-reveal) .ssd-foot { row-gap: 30px; }
+.ssd-scene.ssd-village:not(.tall):not(.ssf-reveal) .ssd-foot { row-gap: 22px; }
+.ssd-scene.tall.ssd-village:not(.ssf-reveal) .ssd-panel::before { inset: 370px -26px -225px -26px;
+  background: linear-gradient(180deg, transparent, rgba(255, 246, 228, .5) 40%, rgba(255, 246, 228, .8)); }
+.ssd-scene.ssd-village:not(.tall):not(.ssf-reveal) .ssd-girl { left: 70px; bottom: -280px; width: 850px; height: 1140px; }
+.ssd-scene.ssd-village:not(.tall):not(.ssf-reveal) .ssd-say { left: 700px; top: 118px; max-width: 440px; font-size: 30px; }
+.ssd-scene.ssd-village:not(.ssf-reveal) .ssd-notice { white-space: nowrap; }
+.ssd-scene.ssd-village:not(.tall):not(.ssf-reveal) .ssd-panel { right: 70px; width: 560px; top: auto; bottom: 60px; transform: scale(1.22); transform-origin: 100% 100%; }
+.ssd-scene.ssd-village:not(.tall):not(.ssf-reveal) .ssd-panel::before { display: none; }
+/* (the villagers carry wide trays and hats: sideways with a find to show, their bubble stands a little further right, clear of them) */
+.ssd-scene.ssd-village.ssf-reveal:not(.tall) .ssd-say { left: 455px; max-width: 320px; }
+/* the villagers' mood: green the happiest … red the unhappy (the user 2026-12-03: 「綠色代表最開心，紅色代表不開心」) */
+.ssd-mood { display: inline-block; margin-left: 10px; padding: 1px 16px 2px; border-radius: 999px; color: #fff; font-weight: 800; letter-spacing: 2px; vertical-align: 1px; }
+.ssd-mood.m0 { background: #2f9e4b; }
+.ssd-mood.m1 { background: #8aa82a; }
+.ssd-mood.m2 { background: #e08a1e; }
+.ssd-mood.m3 { background: #c9362c; }
+
+/* a gate's conditions (the user 2026-12-06): the pass as a head card, each condition a card — asked, had, met or short */
+.ssg-head { display: flex; align-items: center; gap: 18px; margin: 0 0 12px; padding: 14px 24px 14px 18px; border-radius: 24px; color: #fff;
+  background: linear-gradient(#9a8f86, #6f655d); border: 3px solid #e3d6c2; box-shadow: 0 6px 14px rgba(60, 40, 20, .25); }
+.ssg-head.ok { background: linear-gradient(#f2503f, var(--red2)); border-color: #ffd98a; box-shadow: 0 6px 14px rgba(160, 20, 20, .3); }
+.ssg-head img { flex: none; width: 76px; height: 76px; object-fit: contain; filter: drop-shadow(0 3px 4px rgba(0, 0, 0, .3)); }
+.ssg-head div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.ssg-head b { font-size: 36px; font-weight: 800; letter-spacing: 4px; text-shadow: 0 2px 0 rgba(0, 0, 0, .25); }
+.ssg-head small { font-size: 19px; line-height: 1.35; opacity: .95; }
+.ssg-head em { flex: none; padding: 6px 18px 8px; font-style: normal; font-size: 24px; font-weight: 800; color: var(--ink); background: #fff3d6; border-radius: 999px; white-space: nowrap; }
+.ssd-row.ssg-row { grid-template-columns: 86px minmax(0, 1fr) auto; padding: 16px 22px 16px 16px; }
+.ssg-row.ok { border-color: #8fc98a; }
+.ssg-row.no { border-color: #e9a59c; }
+.ssg-i.ssd-i { width: 68px; height: 68px; justify-self: center; vertical-align: 0; }
+.ssg-row .ssd-ico { width: 76px; height: 76px; object-fit: contain; justify-self: center; }
+.ssg-need { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 14px; font-size: 26px; font-weight: 700; color: var(--soft); }
+.ssg-need b { font-size: 38px; font-weight: 800; color: var(--ink); font-variant-numeric: tabular-nums; }
+.ssg-have { font-size: 26px; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; }
+.ssg-note { font-size: 18px; line-height: 1.3; color: var(--soft); }
+.ssg-mark { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 150px; padding: 8px 14px 10px; border-radius: 18px; text-align: center; }
+.ssg-mark i { font-style: normal; font-size: 40px; font-weight: 800; line-height: 1; }
+.ssg-mark b { font-size: 22px; font-weight: 800; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ssg-row.ok .ssg-mark { color: #1f7a2e; background: #e2f5dc; }
+.ssg-row.no .ssg-mark { color: var(--red2); background: #ffe3de; }
+/* upright: the cards a little larger, so the panel under the hostess is filled */
+.ssd-scene.tall .ssg-head { padding: 20px 24px 20px 18px; margin-bottom: 16px; }
+.ssd-scene.tall .ssg-head small { font-size: 21px; }
+.ssd-scene.tall .ssd-row.ssg-row { padding: 26px 22px 26px 16px; margin-bottom: 16px; }
+.ssd-scene.tall .ssg-note { font-size: 20px; }
+
+/* ---- 錢莊 (ssb-, the user 2026-12-06: the sea's own counter, not the original bank): two money cards, one slider between them, the loan under it ---- */
+.ssd-i-pts { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M9 4h14l7 9-14 16L2 13z' fill='%234aa8f0' stroke='%231b5fa8' stroke-width='2' stroke-linejoin='round'/%3E%3Cpath d='M2 13h28M9 4l3 9 4 16 4-16 3-9M12 13l4-9 4 9' fill='none' stroke='%23d6f0ff' stroke-width='1.4' stroke-linejoin='round'/%3E%3C/svg%3E"); }
+.ssb-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin: 0 0 12px; }
+.ssb-card { display: grid; grid-template-columns: 70px minmax(0, 1fr); column-gap: 14px; align-items: center; padding: 16px 20px; background: var(--cream); border: 2px solid var(--line);
+  border-radius: 22px; box-shadow: 0 6px 14px rgba(110, 60, 10, .16); }
+.ssb-card > .ssd-i, .fx-scene.ssd-scene .ssb-card > img { grid-row: 1 / span 3; width: 70px; height: 70px; object-fit: contain; vertical-align: 0; }
+.ssb-card small { font-size: 22px; color: var(--soft); }
+.ssb-card > b { font-size: 40px; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; line-height: 1.15; }
+.ssb-card > b span { margin-left: 10px; font-size: 22px; font-weight: 700; }
+.ssb-card .up { color: #1f8a46; } .ssb-card .down { color: #c0392b; }
+.ssb-card em { font-style: normal; font-size: 19px; color: var(--soft); }
+.ssb-dep { border-color: #e9b94f; background: linear-gradient(#fff8e2, #ffefc4); }
+.ssd-row.ssb-row { display: block; padding: 14px 22px 12px; }
+.ssb-h { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 4px; }
+.ssb-h > b { font-size: 28px; font-weight: 800; white-space: nowrap; }
+.fx-scene.ssd-scene .ssb-q { margin-left: 8px; padding: 4px 16px 6px; font-size: 21px; font-weight: 700; color: var(--red2); background: #fff; border: 2px solid var(--gold); border-radius: 999px;
+  box-shadow: 0 3px 0 #caa04a; }
+.fx-scene.ssd-scene .ssb-q:active { transform: translateY(2px); box-shadow: 0 1px 0 #caa04a; }
+.ssb-ends { display: flex; justify-content: space-between; font-size: 19px; color: var(--soft); }
+.ssb-ends b { color: var(--red2); font-size: 22px; }
+.ssb-due { margin: 2px 0 4px; font-size: 21px; line-height: 1.4; }
+.ssb-due b { color: var(--red2); }
+.ssb-loan { border-color: #e7a59c; }
+.ssd-scene.tall .ssb-card { padding: 24px 20px; }
+.ssd-scene.tall .ssd-row.ssb-row { padding: 22px 22px 18px; margin-bottom: 14px; }
+.ssd-scene.tall .ssb-h { flex-wrap: wrap; }
+
+/* ---- 道具店 (sss-, the user 2026-12-06: all on one page, nothing to scroll): picture tiles, one strip for the tile tapped ---- */
+.sss-h { display: flex; align-items: baseline; gap: 12px; width: fit-content; margin: 2px 0 6px; padding: 3px 22px 5px; background: var(--cream); border: 2px solid var(--line); border-radius: 999px;
+  box-shadow: 0 4px 10px rgba(110, 60, 10, .16); }
+.sss-h b { font-size: 26px; font-weight: 800; color: var(--red2); }
+.sss-h small { font-size: 19px; color: var(--soft); }
+.sss-list { --pic: 84px; overflow: hidden; }   /* --pic: ss-desk.ts fit(), --cols: on each grid */
+.sss-grid { display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; }
+.fx-scene.ssd-scene .sss-tile { display: flex; flex-direction: column; align-items: center; gap: 1px; min-width: 0; padding: 6px 2px 5px; background: var(--cream); border: 2px solid var(--line);
+  border-radius: 16px; box-shadow: 0 4px 10px rgba(110, 60, 10, .16); transition: transform .1s; }
+.fx-scene.ssd-scene .sss-tile:active { transform: scale(.95); }
+.fx-scene.ssd-scene .sss-tile.lit { border-color: var(--red); box-shadow: 0 0 0 2px var(--red), 0 6px 14px rgba(200, 50, 30, .3); }
+.fx-scene.ssd-scene .sss-tile img { width: calc(var(--pic) * .8); height: var(--pic); object-fit: contain; filter: drop-shadow(0 2px 3px rgba(60, 30, 0, .28)); }
+.sss-tile.off img, .sss-tile.off b { opacity: .45; }
+.sss-tile b { max-width: 100%; font-size: 19px; font-weight: 800; white-space: nowrap; overflow: hidden; }
+.sss-tile span { font-size: 19px; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; color: #1b5fa8; }
+.sss-tile span .ssd-i { width: 18px; height: 18px; vertical-align: -3px; margin-right: 2px; }
+.sss-list.small .sss-tile b { display: none; }
+/* what the ship holds: words only (the user 2026-12-06), one chip each */
+.sss-grid.sss-own { --cols: 4; gap: 6px 8px; }
+.sss-grid.sss-own.many { --cols: 5; }
+.fx-scene.ssd-scene .sss-chip { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; min-width: 0; padding: 5px 14px 6px; background: var(--cream); border: 2px solid var(--line);
+  border-radius: 14px; color: var(--ink); font: inherit; box-shadow: 0 2px 5px rgba(60, 30, 0, .12); transition: transform .08s; }
+.fx-scene.ssd-scene .sss-chip:active { transform: scale(.95); }
+.fx-scene.ssd-scene .sss-chip.lit { border-color: var(--red); box-shadow: 0 0 0 2px var(--red), 0 4px 10px rgba(200, 50, 30, .3); }
+.sss-chip b { font-size: 22px; font-weight: 800; white-space: nowrap; overflow: hidden; }
+.sss-chip span { font-size: 19px; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; color: #1b5fa8; }
+.sss-chip span .ssd-i { width: 17px; height: 17px; vertical-align: -3px; margin-right: 2px; }
+.sss-chip.off b { opacity: .45; }
+.sss-own.many .sss-chip { padding: 3px 9px 4px; }
+.sss-own.many .sss-chip b { font-size: 19px; }
+.sss-own.many .sss-chip span { font-size: 17px; }
+.sss-none { grid-column: 1 / -1; padding: 12px 20px; font-size: 21px; color: var(--soft); background: rgba(255, 248, 234, .85); border: 2px dashed var(--line); border-radius: 16px; }
+.sss-detail { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; column-gap: 16px; min-height: 112px; margin: 0 0 4px; padding: 10px 18px 10px 14px; background: var(--cream);
+  border: 2px solid var(--gold); border-radius: 22px; box-shadow: 0 6px 14px rgba(110, 60, 10, .18); }
+.fx-scene.ssd-scene .sss-detail > img { width: 70px; height: 90px; object-fit: contain; }
+.sss-about b { display: block; font-size: 28px; font-weight: 800; }
+.sss-about b small { margin-left: 12px; font-size: 20px; font-weight: 400; color: var(--soft); }
+.sss-about span { display: block; font-size: 22px; line-height: 1.35; color: var(--ink); }
+.fx-scene.ssd-scene .ssd-btn.sss-go { min-width: 0; padding: 10px 50px 13px 34px; font-size: 32px; letter-spacing: 2px; white-space: nowrap; }
+.fx-scene.ssd-scene .ssd-btn.sss-go.ssd-fill { padding: 9px 30px 12px; }
+.sss-go small .ssd-i { width: 20px; height: 20px; vertical-align: -3px; margin-right: 3px; }
+.sss-pts small { margin-left: 2px; }
+.ssd-scene.tall .sss-tile b { font-size: 21px; }
+.ssd-scene.tall .sss-detail { min-height: 130px; }
+
+/* what was just done (the yard's upgrade): a window over the page, one button */
+.ssd-done { position: absolute; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center; background: rgba(50, 24, 6, .42); animation: ssd-done-in .2s ease-out; }
+.ssd-done-card { display: flex; flex-direction: column; align-items: center; gap: 10px; min-width: 520px; max-width: 84%; padding: 34px 50px 38px; text-align: center;
+  background: var(--cream); border: 4px solid var(--gold); border-radius: 34px; box-shadow: 0 0 0 6px rgba(255, 255, 255, .5), 0 22px 50px rgba(60, 20, 0, .5); animation: ssd-pop .3s ease-out backwards; }
+.ssd-done-t { font-size: 44px; font-weight: 800; letter-spacing: 3px; color: var(--red2); }
+.ssd-done-l { font-size: 30px; font-weight: 700; line-height: 1.35; }
+.ssd-done-l + .ssd-done-l { font-size: 26px; font-weight: 400; color: var(--soft); }
+.fx-scene.ssd-scene .ssd-done-ok { position: relative; margin-top: 18px; }
+@keyframes ssd-done-in { from { opacity: 0; } }
+
+/* a 行會's 提交任務: the quest picked in a window, and what is missing told there (the user 2026-12-07) */
+.ssd-done.bad .ssd-done-t { color: #7a5a3a; }
+.fx-scene.ssd-scene .ssd-pick-q { display: flex; align-items: center; gap: 18px; min-width: 460px; padding: 12px 30px 12px 20px; text-align: left; font: inherit; color: inherit; cursor: pointer;
+  border: 3px solid #d9b77a; border-radius: 18px; background: #fff8e6; box-shadow: 0 4px 0 rgba(120, 70, 20, .25); }
+.fx-scene.ssd-scene .ssd-pick-q:active { transform: translateY(2px); box-shadow: 0 2px 0 rgba(120, 70, 20, .25); }
+.fx-scene.ssd-scene .ssd-pick-q b { font-size: 32px; font-weight: 800; }
+.fx-scene.ssd-scene .ssd-pick-q small { font-size: 22px; color: var(--soft); }
+.fx-scene.ssd-scene .ssd-btn.ssd-submit:disabled { filter: grayscale(1); opacity: .5; }
+
+/* three quests in hand (the user 2026-12-07): a chip each on one row, green when it can be handed in */
+.ssq-hand { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; }
+.ssq-hand-n { flex: none; padding: 4px 12px; font-size: 18px; font-weight: 800; color: #fff; border-radius: 999px; background: #1f8a46; }
+.ssq-chip { display: inline-flex; align-items: baseline; gap: 8px; min-width: 0; padding: 5px 14px; font-size: 21px; border: 2px solid #d9c9a3; border-radius: 999px; background: #fffaf0; }
+.ssq-chip b { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ssq-chip small { flex: none; font-size: 16px; color: var(--soft); }
+.ssq-chip.ready { border-color: #6cc487; background: #eefaf0; }
+.ssq-chip.ready small { color: #1f7d43; font-weight: 700; }
+.fx-scene.ssd-scene .ssd-pick-q.ready { border-color: #6cc487; background: #eefaf0; }
+.ssd-pick .ssd-done-card { gap: 12px; }
+
+/* each quest of the window with its picture in front (the user 2026-12-07) */
+.fx-scene.ssd-scene .ssd-pick-q { align-self: stretch; }
+.ssd-pick-q img { flex: none; width: 76px; height: 76px; object-fit: contain; pointer-events: none; }
+.ssd-pick-q span { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+
+/* the way out as a medallion on the painting's bottom right (the user 2026-12-08: 「離港按鈕做的太不顯眼了…放到上半部分畫面的
+   右下角。稍微大一點 醒目一點」): the first thing of the panel, right above the cards at their right end */
+.fx-scene.ssd-scene .ssd-out { flex: none; align-self: flex-end; display: flex; flex-direction: column; align-items: center; width: 196px; margin: 0 0 14px 0; padding: 0;
+  background: none; border: 0; z-index: 3; transition: transform .1s; }
+.fx-scene.ssd-scene .ssd-out img { width: 174px; height: 174px; object-fit: contain; animation: ssd-out-bob 2.2s ease-in-out infinite;
+  filter: drop-shadow(0 0 3px #fff6d0) drop-shadow(0 0 12px rgba(255, 222, 120, .95)) drop-shadow(0 9px 10px rgba(60, 20, 0, .45)); }
+.fx-scene.ssd-scene .ssd-out b { position: relative; margin-top: -32px; padding: 5px 22px 7px 28px; color: #fff3cf; font-size: 34px; font-weight: 800; letter-spacing: 6px; white-space: nowrap;
+  background: linear-gradient(#f2503f, var(--red2)); border: 3px solid #ffd98a; border-radius: 999px; box-shadow: 0 5px 0 #8f1418, 0 10px 16px rgba(120, 20, 20, .38);
+  text-shadow: 0 2px 0 rgba(110, 10, 10, .6); }
+.fx-scene.ssd-scene .ssd-out:active { transform: translateY(4px) scale(.95); }
+@keyframes ssd-out-bob { 50% { transform: translateY(-7px); } }
+.ssd-scene:not(.again) .ssd-out { animation: ssd-pop .35s .25s ease-out backwards; }
+.ssd-scene.ssf-reveal .ssd-out { animation: ssf-rise .4s 1.6s ease-out backwards; }
+/* landscape: the same place — right above the cards, at their right end (the user 2026-12-08: 「橫屏的話 放在買進上面那片空白區域的
+   右下角比較好」) — a little smaller */
+.fx-scene.ssd-scene:not(.tall) .ssd-out { width: 160px; margin: 0 4px 8px 0; }
+.fx-scene.ssd-scene:not(.tall) .ssd-out img { width: 142px; height: 142px; }
+.fx-scene.ssd-scene:not(.tall) .ssd-out b { margin-top: -28px; padding: 4px 16px 6px 22px; font-size: 30px; }

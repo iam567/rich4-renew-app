@@ -1,0 +1,71 @@
+/* 自訂規則 (ui/custom-rules.ts): five pages of things to cross out for the game */
+.cr-ov { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: rgba(0, 0, 0, .45); }
+.msg.sheet.cr { width: min(760px, 94vw); max-width: none; height: min(560px, 90dvh); max-height: none; margin: 0; display: grid; align-items: stretch; justify-items: stretch; grid-template-rows: auto auto minmax(0, 1fr) auto; gap: 8px; padding: 22px 14px 12px; }
+.cr-tabs { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; }
+.cr-tab { position: relative; padding: 6px 14px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, .35); background: rgba(0, 0, 0, .22); color: #fff; font: inherit; font-size: 14.5px; font-weight: 700; cursor: pointer; }
+.cr-tab.on { background: linear-gradient(#fff3b8, #ffd34d 55%, #e9a91c); color: #4a2a00; border-color: #fff7cf; box-shadow: 0 2px 0 #8a5500; }
+.cr-tab b { position: absolute; top: -7px; right: -6px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px; background: #e8433a; color: #fff; font-size: 11.5px; line-height: 18px; box-shadow: 0 1px 2px rgba(0, 0, 0, .4); }
+.cr-body { overflow-y: auto; overscroll-behavior: contain; padding: 4px 2px; border-radius: 12px; background: rgba(0, 0, 0, .16); }
+.cr-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 6px; padding: 4px; }
+.cr-grid.stocks { grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); }
+.cr-it { position: relative; display: grid; justify-items: center; align-content: start; gap: 2px; min-height: 86px; padding: 6px 4px 5px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, .25);
+  background: linear-gradient(rgba(255, 255, 255, .16), rgba(255, 255, 255, .05)); color: #fff; font: inherit; cursor: pointer; overflow: hidden; }
+.cr-grid.stocks .cr-it { min-height: 0; padding: 10px 6px; align-content: center; }
+.cr-it img { width: 48px; height: 48px; object-fit: contain; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .5)); }
+.cr-it .cr-noicon { display: none; }
+.cr-it span { font-size: 13px; font-weight: 700; line-height: 1.2; text-align: center; }
+.cr-it small { font-size: 10.5px; opacity: .75; line-height: 1.1; }
+.cr-it em { display: none; }
+.cr-it.off { background: rgba(0, 0, 0, .35); border-color: rgba(232, 67, 58, .7); }
+.cr-it.off img, .cr-it.off span, .cr-it.off small { filter: grayscale(1) brightness(.6); opacity: .55; }
+.cr-it.off::after { content: ''; position: absolute; inset: 14% 10%; background:
+  linear-gradient(45deg, transparent calc(50% - 2px), rgba(232, 67, 58, .85) calc(50% - 2px), rgba(232, 67, 58, .85) calc(50% + 2px), transparent calc(50% + 2px)),
+  linear-gradient(-45deg, transparent calc(50% - 2px), rgba(232, 67, 58, .85) calc(50% - 2px), rgba(232, 67, 58, .85) calc(50% + 2px), transparent calc(50% + 2px)); pointer-events: none; }
+.cr-it.off em { display: block; position: absolute; left: 50%; bottom: 4px; transform: translateX(-50%) rotate(-6deg); padding: 1px 6px; border-radius: 6px; background: #e8433a; color: #fff;
+  font-style: normal; font-size: 11px; font-weight: 900; white-space: nowrap; box-shadow: 0 1px 2px rgba(0, 0, 0, .5); z-index: 1; }
+.cr-it:disabled { cursor: default; }
+.cr-note { margin: 6px 8px; font-size: 13px; opacity: .85; text-align: center; }
+.cr-facs { display: grid; gap: 6px; padding: 4px; }
+.cr-fac { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; border: 0; background: rgba(0, 0, 0, .18); color: #fff; font: inherit; text-align: left; cursor: pointer; }
+.cr-fac > div { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.cr-fac b { font-size: 15px; }
+.cr-fac small { font-size: 12px; opacity: .8; line-height: 1.35; }
+.cr-sw { flex: none; width: 50px; height: 28px; border-radius: 14px; background: rgba(255, 255, 255, .25); position: relative; transition: background .2s; }
+.cr-sw::after { content: ''; position: absolute; left: 3px; top: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .4); transition: transform .2s; }
+.cr-fac.off .cr-sw { background: #e8433a; }
+.cr-fac.off .cr-sw::after { transform: translateX(22px); }
+.cr-fac.off b { color: #ffd84a; }
+.cr-foot { display: flex; align-items: center; gap: 8px; }
+.cr-hint { flex: 1; min-width: 0; font-size: 12.5px; opacity: .85; }
+.cr-foot .candy { min-width: 96px; }
+/* a phone held upright: the pages stay one row, the things smaller */
+@media (orientation: portrait) {
+  .msg.sheet.cr { height: min(720px, 86dvh); padding: 20px 10px 10px; }
+  .cr-tab { padding: 5px 9px; font-size: 13.5px; }
+  .cr-grid { grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 5px; }
+  .cr-it { min-height: 78px; }
+  .cr-it img { width: 42px; height: 42px; }
+  .cr-it span { font-size: 12px; }
+  .cr-foot { flex-wrap: wrap; }
+  .cr-hint { flex-basis: 100%; text-align: center; }
+  .cr-foot .candy { flex: 1; }
+}
+/* a phone on its side: little height — a tighter top */
+@media (orientation: landscape) and (max-height: 460px) {
+  .msg.sheet.cr { height: 94dvh; padding: 16px 12px 8px; gap: 6px; }
+  .cr-tab { padding: 4px 12px; font-size: 13.5px; }
+  .cr-grid { grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); }
+  .cr-it { min-height: 74px; }
+  .cr-it img { width: 38px; height: 38px; }
+}
+/* the new game's row (main.ts): a value button as the steppers' */
+.ng-custom { height: 32px; max-width: 220px; width: 100%; padding: 0 10px; border: 0; border-radius: 12px; font: inherit; font-size: 15px; color: #fff; cursor: pointer;
+  background: rgba(0, 0, 0, .2); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .25); }
+.ng-sheet:not(.portrait) .ng-custom { height: 26px; }
+.ng-sheet.portrait .ng-custom { max-width: none; }
+.ng-custom-opt.on .ng-custom { color: #ffd23a; font-weight: 900; box-shadow: inset 0 0 0 2px rgba(255, 210, 58, .7); }
+/* a crossed-out stock keeps its name readable: struck through, the stamp at the side */
+.cr-grid.stocks .cr-it.off::after { display: none; }
+.cr-grid.stocks .cr-it.off span { filter: none; opacity: .85; text-decoration: line-through 2px rgba(232, 67, 58, .95); }
+.cr-grid.stocks .cr-it.off em { left: auto; right: 4px; bottom: auto; top: 50%; transform: translateY(-50%) rotate(-6deg); }
+.cr-grid.stocks .cr-it.off { padding-right: 46px; }

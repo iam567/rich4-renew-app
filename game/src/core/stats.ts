@@ -18,7 +18,7 @@ import type { Board } from './board';
 import type { Flow } from './flow';
 import type { Game } from './game';
 import { REGIONAL_EVENTS, REGIONAL_ID_BASE } from './modules/regional-data';
-import type { Answer, GameEvent, Player, Step } from './types';
+import type { Answer, CoopSide, GameEvent, Player, Step } from './types';
 import type { World } from './world';
 
 /** The cards that act by themselves (as core/challenge.ts): counted when they act, the others once they worked. */
@@ -436,6 +436,8 @@ export interface GameResults {
   players: PlayerResult[];
   /** 大富豪模式: the city names by index (for the cities visited). */
   cityNames?: string[];
+  /** 協同作戰 (Game.coop): the side that won and both sides' 總資產 together; every player of that side is a winner. */
+  coop?: { side: CoopSide; humans: number; cpus: number };
 }
 
 function owned(boards: Board[], p: Player) {
@@ -448,18 +450,19 @@ function owned(boards: Board[], p: Player) {
   return { lots, houses, plots };
 }
 
+/** `won`: 協同作戰 — who won with the winner (its whole side); none: the winner alone. */
 function rows(ledger: Ledger, players: Player[], boards: Board[], winner: number, wealth: (p: Player) => number, fellOrder: (p: Player) => number,
-  titles: (p: Player) => string[]): PlayerResult[] {
+  titles: (p: Player) => string[], won?: (p: Player) => boolean): PlayerResult[] {
   const list = players.map(p => {
     const x = ledger.of(p.id);
     return {
-      p: p.id, character: p.character, ...(p.nick ? { nick: p.nick } : {}), human: p.human, rank: 0, winner: p.id === winner, bankrupt: p.bankrupt,
+      p: p.id, character: p.character, ...(p.nick ? { nick: p.nick } : {}), human: p.human, rank: 0, winner: won ? won(p) : p.id === winner, bankrupt: p.bankrupt,
       assets: p.bankrupt ? 0 : wealth(p), money: p.cash + p.bank - p.loan, ...owned(boards, p), fellDay: x.bankruptDay,
       titles: titles(p), stats: x,
     };
   });
   // The winner, then the players still in by assets, then the fallen, the last to fall first.
-  list.sort((a, b) => (a.winner ? -1 : b.winner ? 1 : 0)
+  list.sort((a, b) => Number(b.winner) - Number(a.winner)
     || Number(a.bankrupt) - Number(b.bankrupt)
     || (a.bankrupt ? fellOrder(players[b.p]) - fellOrder(players[a.p]) : b.assets - a.assets)
     || a.p - b.p);
@@ -470,9 +473,11 @@ function rows(ledger: Ledger, players: Player[], boards: Board[], winner: number
 /** Results of a classic game (also 大富翁城 played as a classic map). Finishes the ledger if it was not. */
 export function gameResults(g: Game, winner: number, ledger: Ledger = g.stats ?? new Ledger(g.players.length)): GameResults {
   if (!ledger.finished) ledger.finish(g);
+  const side = g.over?.side;
   const players = rows(ledger, g.players, [g.board], winner, p => g.wealth(p),
-    p => ledger.of(p.id).bankruptDay * 16 + p.id, () => []);
-  return { mode: g.settings.mapId === 105 ? 'finale' : 'classic', mapId: g.settings.mapId, winner, days: g.daysElapsed, date: g.date, players };
+    p => ledger.of(p.id).bankruptDay * 16 + p.id, () => [], side ? p => g.side(p) === (side === 'human') : undefined);
+  return { mode: g.settings.mapId === 105 ? 'finale' : 'classic', mapId: g.settings.mapId, winner, days: g.daysElapsed, date: g.date, players,
+    ...(side ? { coop: { side, humans: g.sideTotal(true), cpus: g.sideTotal(false) } } : {}) };
 }
 
 /** Results of a 大富豪模式 world (its finale included). */

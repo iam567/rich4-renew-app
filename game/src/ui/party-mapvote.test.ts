@@ -56,6 +56,34 @@ describe('換地圖', () => {
     expect(b.started?.seats).toEqual(host.started?.seats);
   });
 
+  it('盛世起航 in a room (the user 2026-12-08): its own fixed rules whatever the room says — ships, no limits, no 挑戰模式, no 協同作戰, no 乞丐 nor 破產清算; a room that leaves the sea has its own rules back', async () => {
+    const host = room(0), a = room(1);
+    const code = await host.create('112', true);
+    await a.join(code);
+    await settle();
+    host.setRules({ traffic: 2, landLimitIndex: 3, daysLimitIndex: 2, victoryIndex: 1, challenge: 2, coop: 3 });
+    await settle();
+    const s = startMsg(host, 4, pack(2026, 12, 8), 7).settings;
+    expect(s).toMatchObject({ mapId: 112, traffic: 0, landLimitIndex: 0, daysLimitIndex: 0, victoryIndex: 0, noBeggar: true, noLiquidate: true, party: true });
+    expect(s.monthTasks).toBeUndefined(); expect(s.coop).toBeUndefined();
+    expect(s.players.map(p => p.human)).toEqual([true, true, false, false]);
+    // 即時制 at sea: allowed, with the room's length
+    host.setRules({ realtime: 1, rtLen: 0 });
+    await settle();
+    expect(startMsg(host, 4, pack(2026, 12, 8), 7).settings.realtime).toEqual({ length: 20 * 60_000 });
+    host.setRules({ realtime: 0 });
+    await settle();
+    // 換地圖 away from the sea: the room's ride and limits, and its 追加玩法, again; to the sea from there: fixed again
+    host.start(startMsg(host, 4, pack(2026, 12, 8), 7));
+    await settle();
+    const back = nextGameMsg(host, host.started!.settings.players, 3, 5)!.settings;
+    expect(back).toMatchObject({ mapId: 3, traffic: 2, landLimitIndex: 3, daysLimitIndex: 2, victoryIndex: 1, monthTasks: 2 });
+    expect(back.noBeggar).toBeUndefined(); expect(back.noLiquidate).toBeUndefined();
+    host.started = { ...host.started!, settings: back };
+    expect(nextGameMsg(host, back.players, 112, 6)!.settings).toMatchObject({ mapId: 112, traffic: 0, landLimitIndex: 0, daysLimitIndex: 0, victoryIndex: 0, noBeggar: true, noLiquidate: true });
+    expect(nextGameMsg(host, back.players, 112, 6)!.settings.monthTasks).toBeUndefined();
+  });
+
   it('one no ends it and the game goes on; another vote waits a while', async () => {
     const { host, a, b, got } = await game();
     a.proposeMap(3, true);

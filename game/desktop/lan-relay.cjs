@@ -211,9 +211,10 @@ function relayCore({ allow = () => true, route = () => false, page: pageOf = pag
   const server = http.createServer((req, res) => {
     if (!allow(req.socket.remoteAddress)) { res.writeHead(403); res.end(); return; }
     const u = new URL(req.url ?? '/', 'http://x');
+    // (range: a 私服 passing the game's update on answers a resumed download, tools/private-server/update-relay.cjs)
     const cors = { 'access-control-allow-origin': '*', 'cache-control': 'no-store' };
     // what the game asks a relay for besides the rooms: nothing to tell here
-    if (req.method === 'OPTIONS') { res.writeHead(204, { ...cors, 'access-control-allow-headers': 'content-type, authorization, x-rich4-password, x-rich4-pw', 'access-control-allow-methods': 'GET, POST' }); res.end(); return; }
+    if (req.method === 'OPTIONS') { res.writeHead(204, { ...cors, 'access-control-allow-headers': 'content-type, authorization, x-rich4-password, x-rich4-pw, range', 'access-control-allow-methods': 'GET, POST' }); res.end(); return; }
     if (route(u, req, res, cors)) return;
     if (u.pathname === '/stats') { res.writeHead(200, { ...cors, 'content-type': 'application/json' }); res.end(JSON.stringify({ online: 0, menu: 0, room: 0, game: 0 })); return; }
     if (u.pathname === '/notice') { res.writeHead(200, { ...cors, 'content-type': 'application/json' }); res.end('{}'); return; }

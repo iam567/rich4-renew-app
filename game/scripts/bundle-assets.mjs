@@ -21,12 +21,14 @@ function copy(rel) {
 const json = rel => JSON.parse(readFileSync(join(src, rel), 'utf8'));
 
 // Pictures re-encoded for the app (RICH4_WEBP=1): the big redrawn ones at RICH4_SHRINK of their size (default 0.75,
-// still 3 pixels per original pixel) and WebP quality RICH4_QUALITY (default 90), to keep the app near 1 GB (the
-// user 2026-11-02: 「75%尺寸 90品質」; GitHub takes 2 GB a file). The game draws them by their recorded sizes, so a
+// still 3 pixels per original pixel) and WebP quality RICH4_QUALITY (default 80: the user 2026-12-08, 「安裝包壓到
+// 1.5gb左右」 — with 盛世起航's art the app had grown to 1.8 GB at 90, the user's 2026-11-02 「75%尺寸 90品質」; 80 measured
+// about 1.5 GB; GitHub takes 2 GB a file). The game draws them by their recorded sizes, so a
 // smaller file only means fewer pixels. Jobs run together at the end, one cwebp per core.
 const webp = !!process.env.RICH4_WEBP;
 const SHRINK = webp ? Number(process.env.RICH4_SHRINK ?? 0.75) : 1;
-const QUALITY = String(process.env.RICH4_QUALITY ?? 90);
+const QUALITY = String(process.env.RICH4_QUALITY ?? 80);
+const ALPHA_Q = String(process.env.RICH4_ALPHA_Q ?? 100); // the transparency's own quality (100: kept exactly)
 /** { rel: source, to: output path (relative), w, h: the output size (0: as the source) } */
 const encode = [];
 /** A file's own size from its header (PNG, WebP), or null. */
@@ -60,12 +62,14 @@ for (const m of json('maps/maps.json').maps) {
   copy(`maps/map-${m.id}.png`);
 }
 
+const walkTree = (dir, f) => { for (const e of readdirSync(join(src, dir), { withFileTypes: true })) e.isDirectory() || (e.isSymbolicLink() && statSync(join(src, dir, e.name)).isDirectory()) ? walkTree(`${dir}/${e.name}`, f) : f(`${dir}/${e.name}`); };
 // The remake's own maps (editor/build_tokyo.py): records, ground, thumbnail and the sprites they bring along.
 // RICH4_SKIP_MAPS=109,…: maps left out of this build altogether (not listed, no files) — a map still being made stays
 // out of an in-game update (重慶 at 1.1.1, the user 2026-11-10: 「其他的慢慢弄吧，弄到1.2再發布」).
 const skipMaps = new Set((process.env.RICH4_SKIP_MAPS ?? '').split(',').filter(Boolean).map(Number));
-// Maps held for a later version, left out until package.json reaches it (the user 2026-11-19: 「重慶地圖作為1.4版再發布」).
-const HELD = { 109: '1.4.0' };
+// Maps held for a later version, left out until package.json reaches it (the user 2026-11-19: 「重慶地圖作為1.4版再發布」;
+// 2026-12-06, seeing it in the 1.4.0 test build: 重慶「放到後面再做」, 1.4 brings 盛世起航 alone — held until he says).
+const HELD = { 109: '99.0.0' };
 const verNum = v => v.split('.').map(Number).reduce((a, n) => a * 1000 + (n || 0), 0);
 const appVersion = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version;
 for (const [id, from] of Object.entries(HELD)) if (verNum(appVersion) < verNum(from)) skipMaps.add(Number(id));
@@ -157,6 +161,9 @@ if (existsSync(join(src, 'maps/remake/index.json'))) {
     for (const f of readdirSync(join(src, 'maps/remake/casino'))) if (f.endsWith('.webp')) copy(`maps/remake/casino/${f}`);
     // The tables' cartoon props (tools/tycoon-art/props.py): wheel layers, chips, cards, dice, felts.
     if (existsSync(join(src, 'maps/remake/casino/props'))) for (const f of readdirSync(join(src, 'maps/remake/casino/props'))) if (f.endsWith('.webp')) copy(`maps/remake/casino/props/${f}`);
+    // 大富翁城 重做 (1.4): the card decks of each table (casino/deck/<deck>/, with their glyphs) and the new halls'
+    // screens (casino/lux/) — the 1.4.0 test build of 2026-12-06 went out without them.
+    for (const dir of ['maps/remake/casino/deck', 'maps/remake/casino/lux']) if (existsSync(join(src, dir))) walkTree(dir, p => { if (p.endsWith('.webp')) copy(p); });
   }
   // 歌舞伎町 (docs/rules/21): the shop picker's plates, the 柏青哥 / 拉霸 machines' art and the exclusive tools' icons
   // (Data#617, 618) and cards (Data#607, 608); its shops, houses, NPCs, walkers and pads come with its map file's sprites above.
@@ -192,6 +199,13 @@ if (existsSync(join(src, 'maps/remake/index.json'))) {
   // pads (maps/remake/maker/pads/<set>/) and its screens' art (maps/remake/changan/: 博戲坊's dice, the Tang place
   // screens); its sprites come with its map file (remake/changan.json, above).
   const walkAll = (dir, f) => { for (const e of readdirSync(join(src, dir), { withFileTypes: true })) e.isDirectory() ? walkAll(`${dir}/${e.name}`, f) : f(`${dir}/${e.name}`); };
+  // 盛世起航 (map 112 with its sea chart 113, docs/rules/38; 1.4): the opening and the 朝天宮 (maps/remake/nanjing/), and
+  // the sea's screens, ships, wandering ships, hosts, goods, finds and mini-games (maps/remake/maker/sea-*, goods,
+  // discoveries) — the 1.4.0 test build of 2026-12-06 went out without them (「圖片怎麼都加載不出來」).
+  if (index.maps.some(m => m.id === 112 || m.id === 113)) {
+    for (const dir of ['maps/remake/nanjing', ...['sea-bg', 'sea-games', 'sea-hosts', 'sea-intro', 'sea-roam', 'sea-ships', 'sea-ui', 'goods', 'discoveries'].map(d => `maps/remake/maker/${d}`)])
+      if (existsSync(join(src, dir))) walkAll(dir, p => { if (/\.(webp|json|m4a)$/.test(p) && !/-b\.m4a$/.test(p)) copy(p); }); // (the music's second takes are not played: ui/jq-music.ts)
+  }
   if (existsSync(join(src, 'maps/remake/maker/pads'))) walkAll('maps/remake/maker/pads', p => { if (p.endsWith('.webp')) copy(p); });
   if (existsSync(join(src, 'maps/remake/changan'))) walkAll('maps/remake/changan', p => { if (/\.(webp|json|m4a)$/.test(p)) copy(p); });
   // 清明上河 (map 111, docs/rules/35): its screens' art (maps/remake/qingming/: the dock, the painted buttons and scrolls,
@@ -303,7 +317,7 @@ if (encode.length) {
       if (!existsSync(from)) continue;
       mkdirSync(dirname(to), { recursive: true });
       const size = j.w && j.h && SHRINK < 1 ? ['-resize', String(j.w), String(j.h)] : [];
-      const how = j.lossless ? ['-lossless', '-z', '6', '-exact'] : ['-q', QUALITY, '-alpha_q', '100', '-m', '4', ...size];
+      const how = j.lossless ? ['-lossless', '-z', '6', '-exact'] : ['-q', QUALITY, '-alpha_q', ALPHA_Q, '-m', '4', ...size];
       await new Promise((ok, fail) => execFile('cwebp', ['-quiet', ...how, from, '-o', to], err => (err ? fail(err) : ok())));
       count++; bytes += statSync(to).size;
       if (++done % 2000 === 0) console.log(`webp ${done}/${encode.length}`);

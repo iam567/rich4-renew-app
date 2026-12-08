@@ -26,7 +26,7 @@ import { CARD_LINES, EVENT_LINES, TOOL_LINES } from './lines';
 import { CARD_VOICE, EVENT_VOICE, TOOL_VOICE } from './voices';
 import { audio, characterVoice, GOD_SOUND, Sfx, Theme } from './audio';
 import { cardBox } from './screens/card-result';
-import { cardFace, cardLineIndex, isWaivedNotice, LastLine, lineExpr, parseStuck, payReaction, stuckLament, swapReaction, type LineSource, type SwapBefore } from './reactions';
+import { cardFace, cardLineIndex, isReport, isWaivedNotice, LastLine, lineExpr, parseStuck, payReaction, stuckLament, swapReaction, type LineSource, type SwapBefore } from './reactions';
 import { preloadFaces } from './faces';
 
 type Fx = Extract<GameEvent, { t: 'fx' }>;
@@ -415,6 +415,14 @@ export class MapDirector {
     // Messages that are the original's message box, not a character's line: the god luck check
     // (fcn_0044b896 → fcn_00440cac(text, 1500), fortune.asm loc_0044ce35 …).
     if (/顯靈|住院\d+天|坐牢\d+天|保佑\n|作祟\n/.test(s.text)) { await this.hud.flash(s.text, 1500); return true; }
+    // 盛世起航 at sea: what happened is told on a label, the camera on the ship; the cloud is for a reaction (isReport)
+    if (this.view.art.sea && isReport(s.text)) {
+      const at = this.where(p.id);
+      if (at) await this.view.panTo(at.x, at.y);
+      await this.hud.tag(p.id, s.text);
+      if (at) this.view.refollow();
+      return true;
+    }
     if (p.vanish || p.sleepwalk || p.sleep || !this.view.actorAt(p.id)) return false;
     await this.line(p.id, Face.normal, s.text, false, false, undefined, characterVoice(p.character, s.text));
     return true;
@@ -634,6 +642,7 @@ export class MapDirector {
         // The shop owner's gift (rich4_shop.asm:1898-1971): 「歡迎董事長光臨　送您%s！」 1500 ms, then the line.
         if (!p) return false;
         const t = Number(s.data?.tool);
+        if (s.data?.flip) await this.flipOverHead(536, p.id);   // (盛世起航's gifts at sea: as a card square's card)
         audio.sfx(Sfx.gift);
         await toolScene(this.hud.context(this.hud.area), t, p.id, s.data?.chairman ? 'chairman' : 'get');
         await this.gotItem(p.id, TOOLS[t - 1]?.price ?? 0);
@@ -660,7 +669,7 @@ export class MapDirector {
         if (!p) return false;
         const id = Number(s.data?.card), n = this.game.node(p.node), chairman = !!s.data?.chairman;
         // The card square flips a '?' over the head first (core_actions:2501-2546).
-        if (!chairman && n?.event === 13) await this.flipOverHead(536, p.id);
+        if (!chairman && (n?.event === 13 || s.data?.flip)) await this.flipOverHead(536, p.id);   // (flip: 盛世起航's gifts at sea)
         // 「得到%s！」 / the shop owner's 「歡迎董事長光臨　送您%s！」 with the card itself flipping in (the original shows
         // the message box only).
         await cardScene(this.hud.context(this.hud.area), id, p.id, chairman ? 'chairman' : 'get');
@@ -922,7 +931,7 @@ export class MapDirector {
         // The guest's bad-days line (fcn_0044f2c2), then they turn to the hotel and walk in (who_plays 0x20).
         if (!p) return false;
         await this.badDays(p.id, Number(s.data?.days) || 1);
-        const f = this.game.board.facilities.find(x => x.id === Number(s.data?.facility));
+        const f = this.lodging(p, Number(s.data?.facility));
         const n = this.game.node(p.node);
         // 歌舞伎町: a child taken to the amusement park (docs/rules/21 §3) leaves the square, not into the 情人酒店.
         if (s.data?.park) v.hide(p.id);
@@ -935,9 +944,9 @@ export class MapDirector {
       case 'leave-hotel': {
         // Out again at the start of the turn: from the building, facing the road, back onto the node (who_plays 0x10).
         if (!p) return false;
-        const f = this.game.board.facilities.find(x => x.id === p.facility);
+        const f = this.lodging(p, p.facility);
         const n = this.game.node(p.node);
-        if (this.game.rules?.stayLabel?.(this.game, p)) v.show(p.id); // back from the amusement park (歌舞伎町 §3)
+        if (p.facility && this.game.rules?.stayLabel?.(this.game, p)) v.show(p.id); // back from the amusement park (歌舞伎町 §3)
         else if (f && n) await this.walkOff(p, { x: f.x, y: f.y }, { x: n.x, y: n.y });
         return true;
       }
@@ -1199,8 +1208,18 @@ export class MapDirector {
   }
 
   /** The hotel guest's extra step between the road node and the building, at their own speed. */
+  /**
+   * The building a guest lodges in: the hotel by its id; none named (盛世起航's 度假村, core/shengshi.ts villageUse) —
+   * the plot beside the guest's square on the map shown.
+   */
+  private lodging(p: Player, id: number) {
+    if (id) return this.game.board.facilities.find(x => x.id === id);
+    const b = this.view.game.board, sq = b.nodes.find(x => x.id === p.node);
+    return sq && sq.ref > 4000 && sq.ref < 6000 ? b.facilities.find(x => x.id === sq.ref - 4000) : undefined;
+  }
+
   private async walkOff(p: Player, from: Pt, to: Pt) {
-    const v = this.view, sound = [Sfx.walk, Sfx.scooter, Sfx.car, Sfx.truck][p.traffic & 3];
+    const v = this.view, sound = v.art.sea ? Sfx.boat : [Sfx.walk, Sfx.scooter, Sfx.car, Sfx.truck][p.traffic & 3];   // (a ship into a 度假村)
     v.followActor(p.id);
     audio.loop(sound);
     await v.walkTo(p.id, to, Game.direction(to.x - from.x, to.y - from.y), SPEED[p.traffic & 3], from);

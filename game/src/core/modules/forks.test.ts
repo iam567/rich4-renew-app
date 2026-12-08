@@ -358,7 +358,7 @@ describe.skipIf(!have(100) || !have(7) || !have(5))('fork choices on maps', () =
     };
     const mean = (a: number[]) => a.reduce((x, y) => x + y, 0) / a.length;
     for (const mapId of maps) {
-      const cover = (on: boolean) => { FORK_LRU.on = on; return mean([1, 2, 3, 4, 5, 6].flatMap(seed => play(mapId, seed, 90).cover)); };
+      const cover = (on: boolean) => { FORK_LRU.on = on; return mean([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].flatMap(seed => play(mapId, seed, 90).cover)); };
       const before = cover(false), now = cover(true);
       expect(now, `map ${mapId}: ${(100 * before).toFixed(1)}% → ${(100 * now).toFixed(1)}%`).toBeGreaterThan(before);
       // With FORK_LRU a player who has passed a fork as often as it has roads (and twice that) has used them all.

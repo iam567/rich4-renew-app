@@ -9,9 +9,10 @@
  */
 import type { Rng } from '../rng';
 
-export type CasinoGame = 'roulette' | 'blackjack' | 'baccarat' | 'holdem' | 'sicbo';
-export const CASINO_GAMES: CasinoGame[] = ['roulette', 'blackjack', 'baccarat', 'holdem', 'sicbo'];
-export const GAME_NAMES: Record<CasinoGame, string> = { roulette: '輪盤', blackjack: '21點', baccarat: '百家樂', holdem: '德州撲克', sicbo: '骰寶' };
+export type CasinoGame = 'roulette' | 'blackjack' | 'baccarat' | 'holdem' | 'sicbo' | 'zjh' | 'niuniu';
+/** The halls' games (輪盤 and 骰寶 left the halls for squares of their own, 牛牛 and 炸金花 took their places: 重做, docs/rules/19 §15). */
+export const CASINO_GAMES: CasinoGame[] = ['niuniu', 'blackjack', 'baccarat', 'holdem', 'zjh'];
+export const GAME_NAMES: Record<CasinoGame, string> = { roulette: '輪盤', blackjack: '21點', baccarat: '百家樂', holdem: '德州撲克', sicbo: '骰寶', zjh: '炸金花', niuniu: '牛牛' };
 
 export const rank = (c: number) => c % 13;
 export const suit = (c: number) => Math.floor(c / 13);
@@ -139,14 +140,15 @@ export interface BlackjackResult {
  * The dealer draws to 17 (stands on soft 17), then the hand is settled: a natural pays 3:2, a double risks 2×.
  * `extra` is what the double adds (the stake; less when the visitor cannot cover it: doubling for less, 19 §5.1).
  */
-export function bjSettle(t: BjTable, stake: number, moves: BjMove[], extra = stake): BlackjackResult {
+export function bjSettle(t: BjTable, stake: number, moves: BjMove[], extra = stake, dealerDrawn = false): BlackjackResult {
   const pv = bjValue(t.player).total, bet = t.doubled ? stake + extra : stake;
   const res = (outcome: BlackjackResult['outcome'], net: number): BlackjackResult =>
     ({ game: 'blackjack', player: [...t.player], dealer: [...t.dealer], doubled: t.doubled, moves, outcome, net });
   const pBJ = isBlackjack(t.player), dBJ = isBlackjack(t.dealer);
   if (pBJ || dBJ) return pBJ && dBJ ? res('push', 0) : pBJ ? res('blackjack', Math.trunc(stake * 1.5)) : res('dealer-blackjack', -stake);
   if (pv > 21) return res('bust', -bet);
-  while (bjValue(t.dealer).total < 17) t.dealer.push(t.deck.pop()!);
+  // (a human banker has drawn by hand already: `dealerDrawn`, core/casino-rules.ts)
+  if (!dealerDrawn) while (bjValue(t.dealer).total < 17) t.dealer.push(t.deck.pop()!);
   const dv = bjValue(t.dealer).total;
   if (dv > 21 || pv > dv) return res('win', bet);
   if (pv === dv) return res('push', 0);
@@ -272,6 +274,13 @@ export function holdemCall(t: HoldemTable): boolean {
 export interface HoldemResult {
   game: 'holdem'; hole: number[]; dealer: number[]; board: number[]; called: boolean;
   outcome: 'fold' | 'win' | 'lose' | 'push'; playerHand: string; dealerHand: string; net: number;
+  /** A human banker conceded after the call (no turn, no river): the visitor wins the ante 1:1. */
+  bankerFold?: boolean;
+}
+
+/** A human banker concedes after the visitor called: the visitor takes the ante 1:1, the board stays at the flop. */
+export function holdemBankerFold(t: HoldemTable, stake: number): HoldemResult {
+  return { game: 'holdem', hole: t.hole, dealer: t.dealer, board: t.board, called: true, outcome: 'win', playerHand: bestHand([...t.hole, ...t.board]).name, dealerHand: '', net: stake, bankerFold: true };
 }
 
 /**
@@ -302,7 +311,14 @@ export function playSicbo(rng: Rng, stake: number, bet: SicboBet): SicboResult {
   return { game: 'sicbo', bet, dice, total, triple, win, net: win ? stake : -stake };
 }
 
-export type CasinoResult = RouletteResult | BlackjackResult | BaccaratResult | HoldemResult | SicboResult;
+/** One hand of 炸金花 as played (core/modules/zjh.ts): the cards, the moves, who won, the visitor's money (× the banker's big hand). */
+export interface ZjhHandRecord { guest: number[]; banker: number[]; moves: { side: 'guest' | 'banker'; move: string; paid: number }[]; winner: 'guest' | 'banker' | 'push'; how: 'fold' | 'show'; net: number; mult: number; why: string }
+/** A 炸金花 visit: up to three hands (fewer when the visitor cannot cover the ante); `net` their sum. */
+export interface ZjhResult { game: 'zjh'; hands: ZjhHandRecord[]; net: number }
+/** A 牛牛 visit (core/modules/niuniu.ts): the hands, the visitor's ×bet, the banker's double, who won by how much. */
+export interface NiuniuResult { game: 'niuniu'; guest: number[]; banker: number[]; bet: number; double: boolean; winner: 'guest' | 'banker'; mult: number; guestHand: string; bankerHand: string; net: number }
+
+export type CasinoResult = RouletteResult | BlackjackResult | BaccaratResult | HoldemResult | SicboResult | ZjhResult | NiuniuResult;
 
 // ================================================================== the banker's big hands (19 §5.2)
 
@@ -348,6 +364,8 @@ export const BANKER_TABLE: Record<CasinoGame, string> = {
   baccarat: '贏的一方天生 8/9 點 ×2・前兩張對子 ×3',
   holdem: '莊家葫蘆 ×2・四條 ×5・同花順 ×10・皇家同花順 全部現金',
   sicbo: '豹子（三顆一樣）×10・三個6 全部現金',
+  zjh: '莊家同花順贏 ×2・豹子贏 ×3',
+  niuniu: '牛七到牛九 ×2・牛牛 ×3・五花牛／炸彈／五小牛 ×5',
 };
 
 // ================================================================== words for the screen and the ticker
@@ -382,7 +400,14 @@ export function tableLine(r: CasinoResult): string {
     }
     case 'holdem':
       if (!r.called) return '棄牌 → 輸掉底注';
+      if (r.bankerFold) return '跟注後莊家認輸 → 贏底注，1 賠 1';
       return `${r.playerHand}對莊家${r.dealerHand} → ${r.outcome === 'win' ? '贏，兩份 1 賠 1' : r.outcome === 'lose' ? '輸兩份' : '平手，退回'}`;
+    case 'niuniu':
+      return `${r.guestHand}對莊家${r.bankerHand}（押 ${r.bet} 倍${r.double ? '・莊家加倍' : ''}）→ ${r.winner === 'guest' ? '贏' : '輸'} ×${r.mult}`;
+    case 'zjh': {
+      const w = r.hands.filter(h => h.winner === 'guest').length, l = r.hands.filter(h => h.winner === 'banker').length;
+      return `${r.hands.length} 局：贏 ${w} 局、輸 ${l} 局${r.hands.length - w - l ? `、平 ${r.hands.length - w - l} 局` : ''}`;
+    }
     case 'sicbo':
       return r.triple ? `${r.dice.join('・')} 豹子 → 通殺` : `${r.dice.join('・')} = ${r.total} 點・${r.total >= 11 ? '大' : '小'} → ${betLabel(r)}${r.win ? '中，1 賠 1' : '沒中'}`;
   }
@@ -422,6 +447,8 @@ export function baseOdds(game: CasinoGame, bet?: unknown): { win: number; lose: 
       return { win: k / 37, lose: 1 - k / 37 };
     }
     case 'sicbo': return { win: 105 / 216, lose: 111 / 216 };
+    case 'zjh': return { win: 0.47, lose: 0.5 };
+    case 'niuniu': return { win: 0.5, lose: 0.5 };
     case 'baccarat': return bet === 'tie' ? { win: 0.0952, lose: 0.9048 } : bet === 'player' ? { win: 0.4462, lose: 0.4586 } : { win: 0.4586, lose: 0.4462 };
     case 'blackjack': return { win: 0.437, lose: 0.479 };
     case 'holdem': return { win: 0.445, lose: 0.523 };

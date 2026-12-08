@@ -76,7 +76,7 @@ const TRACK = { wide: { vx: 0.5, vy: 0.33, line: 0.8, spread: 0.42, king: 240 },
 /** The player who just played a game on this phone (the board for the same result, if the rules send one, is skipped). */
 let played: { p: number; at: number } | null = null;
 
-interface Stage {
+export interface Stage {
   ctx: ScreenContext;
   ov: ReturnType<typeof fitOverlay>;
   $: (s: string) => HTMLElement;
@@ -89,7 +89,7 @@ interface Stage {
   onClose: (() => void)[];
 }
 let open: Stage | null = null;
-function shut() {
+export function shut() {
   const o = open;
   if (!o) return;
   open = null;
@@ -103,7 +103,7 @@ function faceSrc(ctx: ScreenContext, p: number, expr = 0): string {
   const ch = ctx.game.players[p]?.character ?? 0;
   return `${FACES}/${ch}-${expr}.webp`;
 }
-function faceImg(ctx: ScreenContext, p: number, cls: string, expr = 0): string {
+export function faceImg(ctx: ScreenContext, p: number, cls: string, expr = 0): string {
   const old = ctx.bank.art('Data', 2, ctx.game.players[p]?.character ?? 0)?.src ?? '';
   return `<img class="${cls}" src="${faceSrc(ctx, p, expr)}" alt="" draggable="false" onerror="this.onerror=null;this.src='${old}'">`;
 }
@@ -131,7 +131,7 @@ function figure(ctx: ScreenContext, p: number, pose: Pose, cls: string, k: numbe
 
 /** The games' own pieces while one is played (清明上河's set, jq-music.ts QM_THEME; the result board keeps the track). */
 const music = screenMusic();
-function stage(ctx: ScreenContext, cls: string, html: string, theme?: number): Stage {
+export function stage(ctx: ScreenContext, cls: string, html: string, theme?: number): Stage {
   shut();
   const flip: ((tall: boolean) => void)[] = [];
   const ov = fitOverlay(ctx.shell, `qmg-ov ${cls}-ov`, tall => (tall ? [900, 1600] : [1600, 900]), tall => flip.forEach(f => f(tall)), 0);
@@ -148,7 +148,7 @@ function stage(ctx: ScreenContext, cls: string, html: string, theme?: number): S
 }
 
 /** A picture covering the stage (its aspect kept, centred, the overflow cut): spots placed on it in % stay on it. */
-function cover(o: Stage, pic: HTMLElement, aspect: () => number) {
+export function cover(o: Stage, pic: HTMLElement, aspect: () => number) {
   const fit = () => {
     const W = o.W(), H = o.H(), a = aspect();
     const w = Math.max(W, H * a), h = w / a;
@@ -159,7 +159,7 @@ function cover(o: Stage, pic: HTMLElement, aspect: () => number) {
   return fit;
 }
 
-const HUD = (title: string, sub: string) => `
+export const HUD = (title: string, sub: string) => `
   <div class="qmg-top">
     <div class="qmg-who"></div>
     <div class="cn-frame qmg-title"><div class="cn-lbl">${title}</div></div>
@@ -168,12 +168,12 @@ const HUD = (title: string, sub: string) => `
   <div class="qmg-clock"><i></i><span></span></div>
   <div class="qmg-sub">${sub}</div>`;
 
-function hudWho(o: Stage, p: number) {
+export function hudWho(o: Stage, p: number) {
   o.$('.qmg-who').innerHTML = `${faceImg(o.ctx, p, 'qmg-who-face')}<span>${esc(o.ctx.game.name(p))}</span>`;
 }
 
 /** The rules on a panel; a tap starts (or it starts by itself after a few seconds). */
-function intro(o: Stage, title: string, lines: string[], secs = 5): Promise<void> {
+export function intro(o: Stage, title: string, lines: string[], secs = 5): Promise<void> {
   const box = document.createElement('div');
   box.className = 'qmg-intro';
   box.innerHTML = `<div class="cn-card qmg-intro-card"><h2>${title}</h2>${lines.map(l => `<p>${l}</p>`).join('')}<div class="qmg-go"><button class="cn-btn">開始</button><i></i></div></div>`;
@@ -197,7 +197,7 @@ function intro(o: Stage, title: string, lines: string[], secs = 5): Promise<void
 }
 
 /** The end banner: a big line and what it means; a tap or a moment and it is done. */
-function banner(o: Stage, good: boolean, big: string, small: string, ms = 2200): Promise<void> {
+export function banner(o: Stage, good: boolean, big: string, small: string, ms = 2200): Promise<void> {
   const b = document.createElement('div');
   b.className = `qmg-banner ${good ? 'good' : 'bad'}`;
   b.innerHTML = `<div class="cn-frame qmg-banner-box"><b>${big}</b><span>${small}</span></div>`;
@@ -214,7 +214,7 @@ function banner(o: Stage, good: boolean, big: string, small: string, ms = 2200):
 }
 
 /** The game's clock (performance.now, in seconds) and a frame loop that stops when the screen goes. */
-function loop(o: Stage, frame: (t: number, dt: number) => boolean): Promise<void> {
+export function loop(o: Stage, frame: (t: number, dt: number) => boolean): Promise<void> {
   return new Promise(res => {
     const t0 = performance.now();
     let last = t0, raf = 0, done = false;
@@ -231,17 +231,17 @@ function loop(o: Stage, frame: (t: number, dt: number) => boolean): Promise<void
   });
 }
 
-function showClock(o: Stage, left: number, secs: number) {
+export function showClock(o: Stage, left: number, secs: number) {
   o.$('.qmg-clock i').style.width = `${Math.max(0, (left / secs) * 100)}%`;
   o.$('.qmg-clock span').textContent = `${Math.max(0, left).toFixed(1)} 秒`;
 }
-function showScore(o: Stage, n: number) {
+export function showScore(o: Stage, n: number) {
   const b = o.$('.qmg-score b');
   b.textContent = String(n);
   b.animate([{ transform: 'scale(1.5)' }, { transform: 'scale(1)' }], { duration: 220 });
 }
 /** A "+n" rising from (x, y). */
-function float(layer: HTMLElement, x: number, y: number, text: string, cls = '') {
+export function float(layer: HTMLElement, x: number, y: number, text: string, cls = '') {
   const f = document.createElement('div');
   f.className = `qmg-float ${cls}`; f.textContent = text;
   Object.assign(f.style, { left: `${x}px`, top: `${y}px` });
@@ -249,12 +249,12 @@ function float(layer: HTMLElement, x: number, y: number, text: string, cls = '')
   f.animate([{ transform: 'translate(-50%,-50%) scale(.6)', opacity: 0 }, { transform: 'translate(-50%,-90%) scale(1.15)', opacity: 1, offset: 0.25 },
     { transform: 'translate(-50%,-190%) scale(1)', opacity: 0 }], { duration: 800, easing: 'ease-out' }).onfinish = () => f.remove();
 }
-function shake(el: HTMLElement, px = 16, ms = 360) {
+export function shake(el: HTMLElement, px = 16, ms = 360) {
   el.animate([{ transform: 'translate(0,0)' }, { transform: `translate(${px}px,${-px / 2}px)` }, { transform: `translate(${-px}px,${px / 2}px)` },
     { transform: `translate(${px / 2}px,${px / 3}px)` }, { transform: 'translate(0,0)' }], { duration: ms });
 }
 /** A burst (a star of light) at (x, y), with a fist in it when `fist`. */
-function burst(layer: HTMLElement, x: number, y: number, size: number, fist = false) {
+export function burst(layer: HTMLElement, x: number, y: number, size: number, fist = false) {
   const b = document.createElement('div');
   b.className = 'qmg-burst';
   Object.assign(b.style, { left: `${x}px`, top: `${y}px`, width: `${size}px`, height: `${size}px` });

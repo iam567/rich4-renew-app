@@ -4,9 +4,10 @@
  * Everything is drawn at the device's real resolution; redrawn (4x) frames are used where they exist.
  */
 import { CHARACTERS } from '../core/characters';
-import { REVIVE, type Game } from '../core/game';
+import { REVIVE, Game } from '../core/game';
 import { shortMoney } from './rt-rank';
 import { nodeById, worldSize } from '../core/board';
+import { SeaFog } from './sea-fog';
 import { month } from '../core/date';
 import type { PickSpot, Player } from '../core/types';
 import { ASSETS, type MapArt } from './assets';
@@ -37,6 +38,8 @@ import { pickAt, visible as shapeVisible, type Piece, type Shape } from './pick-
 import { SMALL_PAD_GROW, SMALL_PAD_W } from './maker/model';
 
 const S = 1.2175, K = Math.SQRT1_2;
+/** 盛世起航: a region lit whole (its pass bought) opens this far round each of its squares — the land between the lanes too. */
+const LIT_R = 7 * 48;
 /** Original view: 440×440, the camera point at its centre. */
 const VIEW = 440;
 
@@ -48,6 +51,17 @@ const CHAR_BASE = 128, CHAR_STRIDE = 21;
  * his head is his walking head's size and his boat the other NPCs' (one character, one scale).
  */
 const SPRITE_SIZE: Record<number, number> = { 394: 0.6 };
+/** The roaming ships beside the players' (their pictures are drawn a little larger). */
+const ROAM_SIZE = 0.8;
+/** 盛世起航's sailing ships (ui/main.ts registers them): Data#(SEA_SHIP_BASE + character), a frame a direction. */
+export const SEA_SHIP_BASE = 10100;
+/** 盛世起航's roaming ships (docs/rules/38 §七; tools/tycoon-art/sea_roamers.py): Data#(SEA_ROAM_BASE + the kind's place in SEA_ROAM_KINDS), a frame a direction. */
+export const SEA_ROAM_BASE = 10200;
+export const SEA_ROAM_KINDS = ['zhenghe', 'trader', 'supply', 'tribute', 'pilot', 'chen', 'pirate', 'cheat', 'plague', 'west'];
+/** A roaming ship as the rules show it (core/shengshi.ts roamShown). */
+interface RoamShown { key: number; look: string; node: number; last: number; with?: number }
+/** Where a roaming ship is drawn: gliding along `path` (world points) since `t0`, `ms` a leg. */
+interface RoamDrawn { node: number; x: number; y: number; dir: number; path: { x: number; y: number }[]; t0: number; ms: number }
 /** Attached god / carried bomb offsets in screen pixels by the player's screen direction (08 §3.5). */
 const ATTACH = [[-10, -22], [-22, -10], [-22, 10], [-10, 22], [10, 22], [22, 10], [22, -10], [10, -22]];
 const ATTACH_FAR = [[-18, -44], [-44, -18], [-44, 18], [-18, 44], [18, 44], [44, 18], [44, -18], [18, -44]];
@@ -112,6 +126,21 @@ const houseSet = (b: { mapId: number; stockGroup?: number }) => (b.mapId >= 5000
 
 /** Pads drawn at the 小事件's size whatever their picture (清明上河's 梁山 mini-games: 景陽岡, 野豬林, 相撲, 黃泥岡, 十字坡). */
 const MINI_GAME_PAD = /\/pad-(tiger|pig|wrestle|gang|inn)\.webp$/;
+/**
+ * 大富翁城 重做's square games (docs/rules/19 §15, event codes 21–24): their own round pads (tools/tycoon-art/casino_room.py
+ * pads) at the size of the 小事件 / 點券 pads, flattened like the original's oval pads lying on the ground (the user
+ * 2026-11-26: the squares showed the 道具店's 「On sale ITEM」).
+ */
+const CASINO_PAD: Record<number, string> = { 21: 'slot', 22: 'sicbo', 23: 'roulette', 24: 'hilo' };
+const casinoPads: Record<string, HTMLImageElement> = {};
+function casinoPad(kind: string): HTMLImageElement | null {
+  let im = casinoPads[kind];
+  if (!im) { im = casinoPads[kind] = new Image(); im.decoding = 'async'; im.src = `${ASSETS}/maps/remake/casino/lux/pad-${kind}.webp`; }
+  return im.complete && im.naturalWidth ? im : null;
+}
+
+/** A pick's glow on the ground, in screen px: at least this wide a radius (a zoomed-out map, a finger). */
+const PICK_MIN = 13;
 
 export class BoardView {
   readonly canvas: HTMLCanvasElement;
@@ -119,6 +148,20 @@ export class BoardView {
   /** 清明上河's 梁山旗 (MapRules.lotFlag), loaded the first time a lot carries one. */
   private flagImg: HTMLImageElement | null = null;
   private actors = new Map<number, Actor>();
+  /** 盛世起航 · 航海圖: the clouds over the unexplored sea (ui/sea-fog.ts). */
+  private fog: SeaFog | null = null;
+  /** The clouds, for the small map (null on other maps). */
+  get seaFog() { return this.fog; }
+  /** Told (a few times a second) while the clouds open, and once when they stop: the small maps redraw. */
+  readonly fogListeners = new Set<() => void>();
+  private fogNoted = 0;
+  private fogWasBusy = true;
+  private fogStarted = false;
+  /** How far the rules' cloud record has been taken in (BoardView.draw). */
+  private fogDone = 0;
+  private fogLit = 0;
+  /** 盛世起航: the customs-house picture of an opened gate (loaded beside its locked one). */
+  private gateOpenPic: HTMLImageElement | null = null;
   /** Camera in world pixels, view rotation 0..7, zoom = screen px per original px. */
   private cam = { x: 1152, y: 1152 };
   rot = 0;
@@ -145,6 +188,13 @@ export class BoardView {
    */
   readonly marks = new Set<number>();
   readonly markNodes = new Set<number>();
+  /** 盛世起航's course screen: the squares of the way being looked at, a faint trail on the water. */
+  readonly routeNodes: number[] = [];
+  /** 盛世起航's ship pictures are loaded: the players sail them at sea. */
+  seaShips = false;
+  /** 盛世起航 · 航海圖: the roaming ships' pictures are there (ui/main.ts). */
+  seaRoam = false;
+  private readonly roam = new Map<number, RoamDrawn>();
   current = -1;
   /** Where the camera point sits on the canvas, as a fraction of its height; raised while a dialog covers the bottom. */
   private fy = 0.5;
@@ -483,6 +533,16 @@ export class BoardView {
       a.phase = phase;
       if (p.sleepwalk) add('Data', 414);
     }
+    if (this.art.sea && this.seaRoam) {   // the ships that roam the sea, where they are
+      at = 0;
+      for (const m of (g.rules as unknown as { roamShown?: () => RoamShown[] } | null)?.roamShown?.() ?? []) {
+        const n = m.with === undefined ? nodeById(b, m.node) : undefined;
+        if (n) near(n.x, n.y, 300); else at = 0;
+        const k = SEA_ROAM_KINDS.indexOf(m.look);
+        if (k >= 0) add('Data', SEA_ROAM_BASE + k);
+      }
+      at = 0;
+    }
     for (const id of [3, 4, 5, 6]) add('Panel', id, DICE_SCALE);
     for (const res of [521, 522, 517]) add('Data', res);
     return [...out.values()];
@@ -507,6 +567,14 @@ export class BoardView {
       this.follow = null;
       this.cam.x = this.cam.y = worldSize(this.game.board) / 2;
     }
+    this.resize();
+  }
+
+  private wideWas: number | null = null;
+  /** A pick whose choices lie far apart (盛世起航's 船商渡口): the map as small as it goes meanwhile, then as it was. */
+  wide(on: boolean) {
+    if (on && this.wideWas === null) { this.wideWas = this.userZoom; this.userZoom = this.clampZoom(0); }
+    else if (!on && this.wideWas !== null) { this.userZoom = this.wideWas; this.wideWas = null; }
     this.resize();
   }
 
@@ -654,7 +722,8 @@ export class BoardView {
     const w = this.spotPos(s);
     if (!w) return null;
     const q = this.project(w.x, w.y), z = this.zoom, r = BoardView.spotRadius(s) + 4;
-    const glow = { x: q.x, y: q.y, rx: r * z, ry: r * z * K };
+    const rz = Math.max(r * z, PICK_MIN);   // (never too small to tap, however far the map is zoomed out)
+    const glow = { x: q.x, y: q.y, rx: rz, ry: rz * K };
     const pieces: Piece[] = [];
     const add = (p: Piece | null) => { if (p) pieces.push(p); };
     const g = this.game, b = g.board;
@@ -898,7 +967,7 @@ export class BoardView {
   private showInfo(clientX: number, clientY: number) {
     const r = this.canvas.getBoundingClientRect(), host = this.canvas.parentElement!.getBoundingClientRect();
     const d = describe(this.game, this.unproject(clientX - r.left, clientY - r.top), id => this.actors.get(id));
-    if (!d) return;
+    if (!d || (this.fog && !this.fog.shown(d.pos.x, d.pos.y))) return;   // (盛世起航: nothing about what the clouds still cover)
     audio.ui('click');
     this.info.show(clientX - host.left, clientY - host.top, this.zoom, d.lines);
   }
@@ -1427,6 +1496,21 @@ export class BoardView {
   }
 
   /** Which Data.mkf resource an actor shows now (08 §1.2 priority, §1.5). */
+  /** The squares from roaming ship's old square to its new one (at most eight on, the day's sail); null when it did not sail there. */
+  private roamPath(from: number, to: number): number[] | null {
+    const b = this.game.board, prev = new Map<number, number>([[from, 0]]);
+    let edge = [from];
+    for (let k = 0; k < 8 && edge.length && !prev.has(to); k++) {
+      const next: number[] = [];
+      for (const id of edge) for (const a of nodeById(b, id)?.adjacent ?? []) if (a && !prev.has(a) && nodeById(b, a)) { prev.set(a, id); next.push(a); }
+      edge = next;
+    }
+    if (!prev.has(to)) return null;
+    const way: number[] = [];
+    for (let id = to; id !== from; id = prev.get(id)!) way.unshift(id);
+    return way;
+  }
+
   private spriteOf(id: number): { res: number; frozen: boolean } | null {
     const a = this.actor(id);
     const base = this.game.npcBase;
@@ -1441,13 +1525,16 @@ export class BoardView {
     if (!p) return null;
     const B = CHAR_BASE + p.character * CHAR_STRIDE;
     if (p.bankrupt) return { res: B + 18, frozen: false };
+    // 盛世起航 · 航海圖: on a sailing ship the whole way (the user 2026-12-02: 「開古代大帆船」)
+    if (this.art.sea && this.seaShips) return { res: SEA_SHIP_BASE + p.character, frozen: p.sleep > 0 && a.phase === 0 };
     const phase = a.phase;
     // Knocked down (18), hospital gown (19), prison clothes (20): still poses set by an effect (08 §1.2).
     const pose = this.pose.get(id);
     if (pose !== undefined && phase === 0) return { res: B + pose, frozen: false };
     if (phase === 3) return { res: B + 12, frozen: false };
     // Node status bit 31 is the water route: the character rides a speedboat there (08 §1.2).
-    const water = p.node ? nodeById(this.game.board, p.node)?.noDrop ?? false : false;
+    // 盛世起航 · 航海圖: at sea the whole way (the user 2026-12-02: 「全程開船的樣子」; the speedboat until the sailing ships are drawn)
+    const water = !!this.art.sea || (p.node ? nodeById(this.game.board, p.node)?.noDrop ?? false : false);
     let slot: number;
     if (p.sleepwalk) slot = phase === 1 ? 17 : phase === 2 ? 2 : 16;
     else if (water) slot = 13 + (phase === 1 ? 1 : phase === 2 ? 2 : 0);
@@ -2032,7 +2119,7 @@ export class BoardView {
     }
     if (this.art.levels) { this.cqPlots(ctx, only); return; }
     for (const l of b.lands) if (l.owner) plate(l.id + 2000, l.x, l.y, l.owner, 44);
-    for (const f of b.facilities) if (f.owner) plate(f.id + 4000, f.x, f.y, f.owner, 86);
+    for (const f of b.facilities) if (f.heldBy || f.owner) plate(f.id + 4000, f.x, f.y, f.heldBy || f.owner, 86);
     for (const co of b.companies) if (co.controller && (!plotless(b.mapId) || co.resource)) plate(co.id + 6000, co.x, co.y, co.controller, 86); // (a map made in the editor — a player's, 長安: its bank and store have no plot, its 企業大樓 one; the user 2026-11-19 「斜的方塊直接覆蓋在圓形的地塊上，很醜」)
   }
 
@@ -2081,7 +2168,7 @@ export class BoardView {
       ctx.lineWidth = band / 2; ctx.strokeStyle = `rgb(${rgb})`; ctx.stroke();
     };
     for (const l of b.lands) frame(l.id + 2000, l.x, l.y, l.owner, own('lands', l.id - 1, 54), 8);
-    for (const f of b.facilities) frame(f.id + 4000, f.x, f.y, f.owner, own('facilities', f.id - 1, 104), 12);
+    for (const f of b.facilities) frame(f.id + 4000, f.x, f.y, f.heldBy || f.owner, own('facilities', f.id - 1, 104), 12);
     for (const co of b.companies) if (!plotless(b.mapId) || co.resource) frame(co.id + 6000, co.x, co.y, co.controller, own('companies', co.id - 1, 104), 12);
   }
 
@@ -2201,8 +2288,26 @@ export class BoardView {
         if (p) this.sprite('map', lv.escalator.includes(n.id) ? 9201 : 9202, 0, p.x, p.y);
         return;
       }
+      // 大富翁城's 拉霸機 / 骰寶 / 輪盤 / 比大小 squares
+      const cpad = CASINO_PAD[n.event] && (g.rules as unknown as { slots?: unknown } | undefined)?.slots ? CASINO_PAD[n.event] : '';
+      if (cpad) {
+        const p = visible(n.x, n.y, 60), im = casinoPad(cpad);
+        if (p && im) {
+          const w = SMALL_PAD_W * SMALL_PAD_GROW * this.zoom * 0.25, h = (w * im.naturalHeight / im.naturalWidth) * 0.74;
+          this.ctx.imageSmoothingEnabled = true;
+          this.ctx.drawImage(im, p.x - w / 2, p.y - h / 2, w, h);
+        }
+        return;
+      }
       // 官方地圖 in the editor's format (長安): its own pads, 4× pictures the size of map#24's (MapArt.padImages)
-      const own = this.art.padImages?.[n.id];
+      // (盛世起航's sea half: its squares carry the merged board's ids, the pictures the sea file's own — the user 2026-12-07:
+      // 「不管點券還是港口，這個圖標全是那個紫色的問號…貼圖出 bug 了」, every picture was another square's, 114 further on)
+      let own = this.art.padImages?.[n.id - (b.nodeBase ?? 0)];
+      // 盛世起航: an opened gate shows the customs house (the user 2026-12-02: 「解鎖之後就是一個海關的圖標了吧」)
+      if (own && this.art.sea && (g.rules as unknown as { gateShownOpen?: (n: number) => boolean } | null)?.gateShownOpen?.(n.id)) {
+        if (!this.gateOpenPic) { const im = new Image(); im.src = own.src.replace(/pad-gate(\.\w+)$/, 'pad-gate-open$1'); this.gateOpenPic = im; }
+        if (this.gateOpenPic.complete && this.gateOpenPic.naturalWidth) own = this.gateOpenPic;
+      }
       if (own) {
         const p = visible(n.x, n.y, 60);
         if (p) {
@@ -2215,6 +2320,19 @@ export class BoardView {
           // 清明上河's 梁山 mini-games at the 小事件's size (the user 2026-11-24: 「小遊戲的圓地標的大小也改成和小事件一樣大吧」)
           const game = MINI_GAME_PAD.test(own.src) ? (SMALL_PAD_W * SMALL_PAD_GROW) / own.width : 1;
           const s = this.zoom * 0.25 * (this.art.padScale ?? 1) * small * game;
+          // 盛世起航's 龍江寶船廠, the one way out to sea: a soft golden glow breathing round its pad, this pad only
+          // (the user 2026-12-06: 「帶個外發光…提醒大家這個地方就是出海口…小呼吸的那種感覺…就只有這一個小圈」)
+          if (b.specials?.[n.id] === 'yard') {
+            const k = 0.5 + 0.5 * Math.sin(performance.now() / 700), rx = (own.width * s) / 2 * (1.28 + 0.1 * k), ry = rx * (own.height / own.width);
+            const c = this.ctx;
+            c.save();
+            c.translate(p.x, p.y); c.scale(1, ry / rx);
+            const gr = c.createRadialGradient(0, 0, rx * 0.62, 0, 0, rx);
+            gr.addColorStop(0, `rgba(255, 226, 120, ${0.55 + 0.35 * k})`); gr.addColorStop(0.6, `rgba(255, 200, 70, ${0.28 + 0.22 * k})`); gr.addColorStop(1, 'rgba(255, 190, 60, 0)');
+            c.fillStyle = gr;
+            c.beginPath(); c.arc(0, 0, rx, 0, Math.PI * 2); c.fill();
+            c.restore();
+          }
           this.ctx.imageSmoothingEnabled = true;
           this.ctx.drawImage(own, p.x - (own.width * s) / 2, p.y - (own.height * s) / 2, own.width * s, own.height * s);
         }
@@ -2230,7 +2348,9 @@ export class BoardView {
     // (歌舞伎町: bigger and glowing, over its busy street, after the sprites below).
     const arrows = () => drawForkArrows(ctx, g, (x, y) => this.project(x, y), this.zoom, this.W, this.H, this.art.decor);
     const busyStreet = !!this.street && !(this.street instanceof MkStreet);   // (歌舞伎町 / 激情歲月: arrows over the crowd)
-    if (!busyStreet && !lv) arrows();
+    // (none on the sea chart: a ship picks its way at the port — the user 2026-12-01: 「出港之後玩家可以自由選擇去哪個港口的方向，
+    // 所以這個箭頭就沒啥必要了吧」)
+    if (!busyStreet && !lv && !this.art.sea) arrows();
 
     // 3. Surcharge / seizure diamonds pressed into the ground, then the y-sorted sprites.
     const items: Item[] = [];
@@ -2373,9 +2493,57 @@ export class BoardView {
         const x = q.x + ox * this.zoom, y = q.y + oy * this.zoom;
         addOn(pl.node, y, Layer.building, () => this.sprite('Data', 395 + o.type, (sd + 4) & 7, x, y));
       } else if (o.node && !this.hiddenObjects.has(o.node)) {
-        const n = nodeById(b, o.node), p = visible(n.x, n.y);
+        const n = nodeById(b, o.node), p = n && visible(n.x, n.y);   // (a square of the half not shown: 盛世起航)
         if (p) addOn(o.node, p.y, Layer.building, () => this.sprite('Data', 395 + o.type, screenDir(o.dir, this.rot), p.x, p.y));
       }
+    }
+
+    // 盛世起航 · 航海圖: the ships that roam the sea (docs/rules/38 §七) — each on its square, sailing on along the lane when
+    // the day moves it; the one sailing alongside a player is drawn small behind that ship. The clouds (below) hide them.
+    if (this.art.sea && this.seaRoam) {
+      const shown = (g.rules as unknown as { roamShown?: () => RoamShown[] } | null)?.roamShown?.() ?? [];
+      const now = performance.now(), live = new Set<number>();
+      for (const m of shown) {
+        const res = SEA_ROAM_BASE + SEA_ROAM_KINDS.indexOf(m.look);
+        if (res < SEA_ROAM_BASE) continue;
+        let x: number, y: number, dir: number, size = ROAM_SIZE, layer: number = Layer.npc;
+        if (m.with !== undefined) {
+          const host = this.actors.get(m.with);
+          if (!host?.visible) { this.roam.delete(m.key); continue; }
+          const w = this.at(host), t = host.dir * Math.PI / 4;
+          x = w.x - Math.sin(t) * 46 + Math.cos(t) * 26; y = w.y - Math.cos(t) * 46 - Math.sin(t) * 26; dir = host.dir; size *= 0.62;
+          this.roam.delete(m.key);
+        } else {
+          const n = nodeById(b, m.node);
+          if (!n) continue;
+          live.add(m.key);
+          let d = this.roam.get(m.key);
+          const rest = () => { const l = m.last ? nodeById(b, m.last) : undefined; return l ? Game.direction(n.x - l.x, n.y - l.y) : 7; };
+          if (!d) this.roam.set(m.key, d = { node: m.node, x: n.x, y: n.y, dir: rest(), path: [], t0: 0, ms: 0 });
+          else if (d.node !== m.node) {
+            // (the day's sail: along the squares between, found on the board — a jump (a 傳送機, a meeting's farewell) is no sail)
+            const way = this.roamPath(d.node, m.node);
+            d.node = m.node;
+            if (way) { d.path = [{ x: d.x, y: d.y }, ...way.map(id => { const q = nodeById(b, id)!; return { x: q.x, y: q.y }; })]; d.t0 = now; d.ms = 300 * this.pace; }
+            else { d.path = []; d.x = n.x; d.y = n.y; d.dir = rest(); }
+          }
+          if (d.path.length > 1) {
+            const k = (now - d.t0) / Math.max(60, d.ms), i = Math.floor(k);
+            if (i >= d.path.length - 1) { d.path = []; d.x = n.x; d.y = n.y; d.dir = rest(); }
+            else {
+              const p0 = d.path[i], p1 = d.path[i + 1], f = k - i;
+              d.x = p0.x + (p1.x - p0.x) * f; d.y = p0.y + (p1.y - p0.y) * f;
+              if (p1.x !== p0.x || p1.y !== p0.y) d.dir = Game.direction(p1.x - p0.x, p1.y - p0.y);
+            }
+          }
+          ({ x, y, dir } = d);
+        }
+        const p = visible(x, y);
+        if (!p) continue;
+        const sd = screenDir(dir, this.rot);
+        add(p.y, layer, () => this.sprite('Data', res, sd, p.x, p.y, undefined, false, size));
+      }
+      for (const k of [...this.roam.keys()]) if (!live.has(k)) this.roam.delete(k);
     }
 
     // Players and NPCs.
@@ -2402,9 +2570,41 @@ export class BoardView {
     this.fx.draw(add);
     // The discs of what an effect is about lie on the ground, under whatever stands on them (11 §7.1).
     for (const sp of this.markSpots()) { const p = visible(sp.x, sp.y, 120); if (p) add(p.y, -1, () => this.markDisc(p.x, p.y, sp.r)); }
+    for (const id of this.routeNodes) {   // the way looked at on the course screen, under its pointer
+      const n = nodeById(b, id), p = n && visible(n.x, n.y, 80);
+      if (p) add(p.y, -1, () => this.markDisc(p.x, p.y, 16));
+    }
     // The street maps' glowing fork arrows (over their busy sidewalks) go over every board item but under the
     // effects' speech clouds and pop-ups (TOP + 1, ui/effects.ts): a line is never covered by an arrow.
     if (busyStreet) add(TOP - 1, 0, () => drawForkArrows(ctx, g, (x, y) => this.project(x, y), this.zoom, this.W, this.H, this.art.decor, { scale: 1.6, glow: true }));
+    if (this.art.sea) {
+      // Over the board's sprites (fogged waters hide the ships), under every effect — the speech clouds, dialogs and
+      // pop-ups (TOP, TOP + 1) — and the fork arrows (TOP - 1): the user 2026-12-02 「雲層不要遮擋人物的對話框」.
+      this.fog ??= new SeaFog(worldSize(b));
+      // Round every ship where it is drawn, so the clouds open square by square as it sails after the dice (the user
+      // 2026-12-02: 「扔完骰子後，邊走邊解鎖」) — never ahead of it at the square the game already moved it to.
+      // The first frame only: round each player's starting square (a figure may start hidden inside a port).
+      if (!this.fogStarted) {
+        this.fogStarted = true;
+        for (const p of g.players) { const n = p.placed && !p.bankrupt ? g.node(p.node) : undefined; if (n) this.fog.explore(n.x, n.y); }
+      }
+      for (const ac of this.actors.values()) if (ac.visible) { const w = this.at(ac); this.fog.explore(w.x, w.y); }
+      // The rules' own record (core/shengshi.ts, saved): every square a ship has been on, the regions lit whole (a pass bought).
+      const sea = g.rules as unknown as { s?: { fogLog?: number[]; lit?: string[] }; nodesOfRegion?: (r: string) => number[] } | null;
+      const log = sea?.s?.fogLog, lit = sea?.s?.lit;
+      if (log) for (; this.fogDone < log.length; this.fogDone++) { const n = nodeById(b, log[this.fogDone]); if (n) this.fog.explore(n.x, n.y); }
+      if (lit && sea?.nodesOfRegion) for (; this.fogLit < lit.length; this.fogLit++) for (const id of sea.nodesOfRegion(lit[this.fogLit])) { const n = nodeById(b, id); if (n) this.fog.explore(n.x, n.y, LIT_R); }
+      const fog = this.fog, now = performance.now();
+      add(TOP - 2, 0, () => {
+        ctx.setTransform(a * this.dpr, bb * this.dpr, c * this.dpr, d * this.dpr, e * this.dpr, f * this.dpr);
+        try { fog.draw(ctx, now); } catch (err) { this.oops('fog', err); }
+        ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+      });
+      if ((this.fog.busy && now - this.fogNoted > 200) || this.fogWasBusy !== this.fog.busy) {
+        this.fogNoted = now; this.fogWasBusy = this.fog.busy;
+        for (const fn of [...this.fogListeners]) fn();
+      }
+    }
     items.sort((x, y) => x.key - y.key);
     // One picture that fails (released, not decodable) must not take the rest of the frame with it.
     for (const it of items) { try { it.draw(); } catch (err) { this.oops('sprite', err); } }
@@ -2414,6 +2614,7 @@ export class BoardView {
       try { this.overWorld(ctx, this.W, this.H, this.dpr, this.zoom); } catch (err) { this.oops('weather', err); }
       ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     }
+    if (this.game.board.facilities.some(f => f.tag)) this.plotTags();
     if (this.street || this.game.rt || this.game.players.some(p => this.game.isBeggar(p))) this.badges();
     if (this.marks.size || this.markNodes.size) this.drawMarks();
 
@@ -2432,7 +2633,8 @@ export class BoardView {
         ctx.shadowColor = '#ffd23f'; ctx.shadowBlur = 10;
         ctx.lineWidth = 3;
         ctx.beginPath();
-        ctx.ellipse(q.x, q.y, (r + 4 * pulse) * z, (r + 4 * pulse) * z * K, 0, 0, Math.PI * 2);
+        const rz = Math.max((r + 4 * pulse) * z, PICK_MIN - 3 + 3 * pulse);
+        ctx.ellipse(q.x, q.y, rz, rz * K, 0, 0, Math.PI * 2);
         ctx.fill(); ctx.stroke();
         if (s.at === 'actor') {
           // A bouncing marker over the figure, so a person to tap reads apart from a square.
@@ -2496,6 +2698,63 @@ export class BoardView {
     if (!f) return;
     const s = this.zoom * f.scale;
     this.street.glow(this.ctx, f.img, id, sx - f.ax * s, sy - f.ay * s, f.w * s, f.h * s);
+  }
+
+  /**
+   * A large plot's small tag (Facility.tag — 盛世起航: what a village's 村長 built, 「度假村★★」; the user 2026-12-07: 「建成
+   * 什麼，就在村莊上浮一個小標籤…後面標出來幾顆星星即可」): a dark pill with a gold rim floating over the plot.
+   */
+  private readonly tagIcons = new Map<string, HTMLImageElement>();
+  private plotTags() {
+    // Zoomed out the tags would run into each other and into the ports glowing for a pick (the user 2026-12-07:
+    // 「有點重疊了，想辦法縮小顯示 不要重疊」): then a tag is only its picture and its stars; one that still lies on a
+    // glowing spot is left out while the pick lasts, and one on another tag moves up.
+    const ctx = this.ctx, z = this.zoom, small = z < 0.8, fs = small ? Math.max(8, 11 * z) : Math.max(10, Math.min(17, 13 * z));
+    type Box = { x0: number; y0: number; x1: number; y1: number };
+    const hit = (a: Box, b: Box) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
+    const glows: Box[] = [];
+    if (this.picking) {
+      const shapes = this.pickShapes();
+      for (const i of this.pickAllowed()) { const g = shapes[i]?.glow; if (g) glows.push({ x0: g.x - g.rx - 3, y0: g.y - g.ry - 3, x1: g.x + g.rx + 3, y1: g.y + g.ry + 3 }); }
+    }
+    const done: Box[] = [];
+    ctx.save();
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    ctx.font = `800 ${fs}px "PingFang TC", "Noto Sans TC", system-ui, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    for (const f of this.game.board.facilities) {
+      if (!f.tag) continue;
+      const q = this.project(f.x, f.y);
+      if (q.x < -80 || q.y < -40 || q.x > this.W + 80 || q.y > this.H + 40) continue;
+      // its picture (Facility.tagIcon) at the pill's left end, a little larger than the pill is high
+      let ico: HTMLImageElement | undefined;
+      if (f.tagIcon) {
+        ico = this.tagIcons.get(f.tagIcon);
+        if (!ico) { ico = new Image(); ico.decoding = 'async'; ico.src = `${ASSETS}/maps/remake/${f.tagIcon}.webp`; this.tagIcons.set(f.tagIcon, ico); }
+        if (!ico.complete || !ico.naturalWidth) ico = undefined;
+      }
+      const text = small && ico ? f.tag.replace(/[^★]/g, '') : f.tag;
+      const h = fs + (small ? 5 : 8), is = ico ? h * 1.7 : 0, tw = ctx.measureText(text).width, w = tw + (small ? 9 : 14) + (ico ? is * 0.72 : 0), x0 = q.x - w / 2;
+      let y0 = q.y - 34 * z - h;
+      const box = (): Box => ({ x0: x0 - is * 0.3, y0: y0 - Math.max(0, is - h) / 2, x1: x0 + w, y1: y0 + h + Math.max(0, is - h) / 2 });
+      for (let n = 0; n < 3 && done.some(d => hit(d, box())); n++) y0 -= h + 4;
+      const me = box();
+      if (glows.some(g => hit(g, me))) continue;
+      done.push(me);
+      ctx.beginPath();
+      ctx.roundRect(x0, y0, w, h, h / 2);
+      ctx.fillStyle = 'rgba(16, 34, 68, .92)';
+      ctx.fill();
+      ctx.lineWidth = small ? 1 : 1.5;
+      ctx.strokeStyle = '#ffd76a';
+      ctx.stroke();
+      ctx.fillStyle = '#ffe9a8';
+      const pad = small ? 5 : 7;
+      ctx.fillText(text, ico ? x0 + w - pad - tw / 2 : q.x, y0 + h / 2 + 0.5);
+      if (ico) ctx.drawImage(ico, x0 - is * 0.3, y0 + h / 2 - is / 2, is, is);
+    }
+    ctx.restore();
   }
 
   /**

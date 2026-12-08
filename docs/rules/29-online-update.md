@@ -26,3 +26,21 @@
 - 发布脚本在私有仓库（`scripts/publish-update.mjs`）：先完整打包，再把文件按 hash 放上去（已有的跳过），然后放这一版的清单，最后才改 `latest.json`——玩家只会在全部上传完后看到新版本。
 - 测试频道：用 `RICH4_UPDATE_CHANNEL=test` 打包的测试版只看测试频道（`--channel test`），先在测试机上从旧版更新到新版跑一遍，玩家看不到。
 - 第一个带在线更新的版本（v0.9.2）还是要手动装一次；之后的版本都可以在游戏里更新。
+
+## 4 透过私服更新（用户 2026-11-28）
+
+> 用户：「在線更新（主服務器）連不上的話，就去私服更新」。
+
+- **什么时候走私服**：向更新服务器要最新版本信息（`latest-2.json`）失败（没网、超时、出错）时才走；服务器答了（哪怕是「没有新版本」）就不问私服。网页版（https）不走（`serverSupported()`）。
+- **问哪些私服、什么顺序**（`update.ts serversToAsk`）：玩家现在所在的私服（`netConfig.server`，私服模式跨启动保留）→ 去过的私服（`myServers()`，最近的在前）→ 收藏的私服（`favServers()`）；去重，最多 4 个，同时问、每个 4 秒，按上面的顺序取第一个**签名正确**的。
+- **之后都从同一个私服拿**：这一版的清单 `m/<版本>.json` 和每个文件 `f/<hash>`（断了照样用 Range 接着下）。更新窗口多一行「透過私服「<名称>」更新」（名称用玩家给它起的，没有就写地址）。
+- **签名**（`update-sig.ts`、`scripts/update-sign.mjs`）：`publish-update.mjs` 发布时给 `latest-*.json` 和 `m/<版本>.json` 加 `sig` 字段，用维护者的 Ed25519 密钥（就是签私服程序的那把，`~/.config/rich4-server-sign/ed25519.pem`；公钥在 `update-sig.ts` 和 `updater.cjs`）。签的是规范文本：
+  - 最新版本：`rich4-update-latest\n<频道>\n<文件名>\n` + `JSON.stringify([version, shell, notes, versions])`；
+  - 清单：`rich4-update-manifest\n<频道>\n` + `JSON.stringify([version, shell])` + `\n` + 按路径排序的 `JSON.stringify([[路径, hash, 大小], …])`。
+  - 从私服来的：没签名、签名不对、清单的版本不是要的那版，一律不用（更新失败，旧版本照常玩）；从私服来的最新版本信息只用签过的字段。
+  - 从更新服务器来的：有 `sig` 就核对（不对就当没拿到，再去问私服），没有 `sig` 照旧接受（以前发布的版本都没有）。
+  - 验签是纯 BigInt 实现的 Ed25519（RFC 8032），不依赖 WebCrypto 的 Ed25519（旧 WebView 没有）；SHA-512 用 `crypto.subtle`。
+  - 每个文件照旧按 hash 核对，所以私服改不了任何文件。只签了清单和最新版本信息，`base/<版本>.json` 不签（游戏不读它）。
+  - `publish-update.mjs` 一开始就读密钥并核对它和游戏里的公钥一致，没有密钥或不一致就不发布。
+- **私服那边**（`tools/private-server/update-relay.cjs`，`/u/…`）：只转发白名单路径——`[频道/]latest*.json`、`[频道/]m/<版本>.json`、`base/<版本>.json`、`f/<32 位 hash>`（`server/` 不转）。`f/` 文件存在私服资料夹的 `rich4-update-cache/`，内容的 hash 和文件名一致才留，上限 3 GB（`updateCacheGB`），满了删最久没用的；Range 从存好的文件回答；json 在内存里存 10 分钟，向官方要不到时用一天内的旧的。边下边转，不整个放内存。管理页「设定」有「幫玩家轉發遊戲更新」（`updateRelay`，默认开），「总览」显示存了多少。
+- 私服程序跟游戏分开发布：改了这部分要发新的私服版本（`release.mjs`），各私服一天内自动更新后才有 `/u/`。

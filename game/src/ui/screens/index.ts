@@ -17,6 +17,8 @@ import './remote-dice';
 import './month-report';
 import './casino';        // 大富翁城's casino (docs/rules/19)
 import './casino-hall';   // its hall picker
+import './plot-kind';     // 自建地圖's building picker (core/plots.ts)
+import './casino-square'; // its square games: 輪盤 骰寶 比大小 拉霸機 (19 §15)
 import './finale-start';  // 最終決戰
 import './kb-shop';       // 歌舞伎町's shop picker (docs/rules/21)
 import './jq-fx';        // 激情歲月's facility picker, park cards, 宣傳站 verdicts (docs/rules/24)
@@ -40,3 +42,10 @@ import './qm-ling';       // its 梁山令 card (core/qingming-ling.ts)
 import './qm-juyi';       // its 聚義廳
 import './qm-slot';       // its 黃泥岡 five-reel 生辰綱
 import './qm-games';      // 清明上河's 景陽岡打虎 / 野豬林射野豬 / 相撲擂台 and their result board (core/qingming.ts)
+import './ss-desk';
+import './ss-dock';
+import './ss-course';
+import './ss-choice';
+import './ss-card';        // 盛世起航: a 紅卡 / 黑卡 used at sea (core/shengshi.ts priceCard)
+import './ss-roam';        // 盛世起航: a roaming ship met at sea (core/shengshi.ts meet)
+import './ss-games';       // 盛世起航: the four mini-games at sea (core/shengshi.ts miniGame)

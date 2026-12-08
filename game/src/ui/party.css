@@ -80,6 +80,16 @@
   color: #fff; font-size: 13px; background: rgba(16, 24, 56, .92); box-shadow: 0 0 0 2px #ffe14a, 0 4px 12px rgba(0, 0, 0, .4); }
 .pc-mapvote b { font-weight: 700; color: #ffe14a; } .pc-mapvote span { font-size: 12px; opacity: .9; }
 .pc-mapvote div { display: flex; gap: 8px; justify-content: center; } .pc-mapvote em { font-style: normal; font-size: 12px; opacity: .8; }
+/* 投票結算 (issue #147): its banner under a 換地圖 one, the two choices, the days left */
+.pc-settlevote { top: 150px; box-shadow: 0 0 0 2px #7ce0ff, 0 4px 12px rgba(0, 0, 0, .4); }
+.pc-settlevote b { color: #9fe8ff; } .pc-settlevote i { font-style: normal; }
+.pc-settle { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 6px 0 2px; }
+.pc-settle .chip { display: grid; gap: 2px; padding: 6px 8px; font-size: 14px; }
+.pc-settle .chip small { font-size: 11px; opacity: .8; font-weight: 400; }
+.pc-settle .chip[disabled] { opacity: .45; }
+.pt-settle { position: absolute; left: 50%; top: 6px; transform: translateX(-50%); z-index: 6; pointer-events: none; padding: 2px 12px; border-radius: 999px; font-size: 12px; font-weight: 800;
+  color: #fff; background: rgba(16, 24, 56, .85); box-shadow: 0 0 0 2px #7ce0ff; white-space: nowrap; }
+.pt-settle[hidden] { display: none; }
 .pt-mapnote { margin: 2px 0 0; font-size: 12px; color: #c8d4f0; text-align: center; }
 .pc-note { margin: 0; font-size: 11px; color: #fff; opacity: .7; text-align: center; }
 .pt-seat .pt-region, .pt-room .pt-region { font-size: 10px; opacity: .8; }
@@ -220,8 +230,9 @@
 .pt-online { margin: -4px 0 2px; font-size: 13px; color: #7dff8a; text-align: center; }
 .pt-online span { display: inline-block; white-space: nowrap; }
 .pt-online[hidden] { display: none; }
-/* The ping over each human player's head (party-hud.ts PingTags): follows the figure, never takes a tap. */
-.net-tags { position: absolute; inset: 0; z-index: 12; pointer-events: none; overflow: hidden; }
+/* The ping over each human player's head (party-hud.ts PingTags): follows the figure, never takes a tap; under the GO button and
+   its dice slots and under the dialogs (issue #173: a 稱號 over the head hid the dice slots). */
+.net-tags { position: absolute; inset: 0; z-index: 3; pointer-events: none; overflow: hidden; }
 .net-tags[hidden] { display: none; }
 .net-who { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: center; gap: 1px; }
 .net-who[hidden], .net-who > [hidden] { display: none; }
@@ -290,8 +301,14 @@
 .pt-seg { display: flex; padding: 3px; gap: 3px; border-radius: 14px; background: rgba(0, 0, 0, .22); min-width: 0; }
 .pt-seg button { flex: 1 1 0; min-width: 0; padding: 7px 2px; border: 0; border-radius: 11px; font: inherit; font-size: 14px; white-space: nowrap; overflow: hidden; color: #dfe8ff; background: none; cursor: pointer; }
 .pt-seg button.on { color: #5a2d00; font-weight: 700; background: linear-gradient(#fff6b0, #ffc93a); box-shadow: 0 2px 0 #c97a00; }
-@container (min-width: 380px) {
+@container (min-width: 300px) {
   .pt-cin { grid-template-columns: 4.6em minmax(0, 1fr); gap: 8px; }
+}
+/* a narrow phone (the user 2026-11-28: the labels above every row made the room twice as long): the label still at
+   the left, the choices a little smaller */
+@container (min-width: 300px) and (max-width: 379px) {
+  .pt-cin { grid-template-columns: 4.3em minmax(0, 1fr); gap: 6px; }
+  .pt-seg button { font-size: 13px; }
 }
 /* The narrowest phones (320–359 px: iPhone SE 1st gen, small Androids): smaller ‹ › and words, so 1000萬 and
    電腦補滿4人 show whole (old WebViews without container queries get this too). */
@@ -355,9 +372,20 @@
 .pt-room .pt-rtag.drop { color: #fff; background: #2fa84f; }
 .pt-room .pt-rtag.rt { color: #fff; background: #e0512a; }
 
-/* 挑戰模式 (the user 2026-11-03: eye-catching): the label in gold, a guest's value too once it is on. */
-.pt-choice.hot .pt-cin > span { color: #ffd23a; font-weight: 900; text-shadow: 0 1px 0 #7a3b00, 0 0 6px rgba(255, 170, 0, .6); }
+/* 挑戰模式, 途中加入, 即時制 once on: a guest's value in gold (the labels all alike, the user 2026-11-28). */
 .pt-choice.hot.on .pt-cin > b { color: #ffd23a; }
+
+/* 追加玩法 and 自訂規則 (party.ts moreRow): two tiles like the settings, gold once something is on; the value under
+   the label where the tile is narrow. */
+.pt-mbtn { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 6px; padding: 8px 10px; border: 0;
+  font: inherit; text-align: left; cursor: pointer; }
+.pt-mbtn > span { font-size: 13px; color: #ffe14a; white-space: nowrap; }
+.pt-mbtn > b { font-size: 14px; font-weight: 700; color: #fff; white-space: nowrap; }
+.pt-mbtn.on { background: linear-gradient(#fff6b0, #ffc93a); box-shadow: 0 2px 0 #c97a00; }
+.pt-mbtn.on > span, .pt-mbtn.on > b { color: #5a2d00; }
+@media (max-height: 560px) and (orientation: landscape) {
+  .pt-roomv .pt-mbtn { padding: 5px 8px; }
+}
 
 /* 圍觀 / 加入: one column at the card's right, one above the other (the user 2026-11-16: with both, 加入 fell under the
    face and 圍觀 was pushed out of the card by the tags) */
@@ -565,3 +593,27 @@
 .srv-mailtoast span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .srv-mailtoast small { grid-column: 2; font-size: 11px; opacity: .75; }
 .srv-mailtoast.out { opacity: 0; }
+
+/* 協同作戰 (party.ts coopSwitch, the user 2026-11-28): the switch under the room code, the two sides above the seats —
+   the players blue, the computers red. */
+.pt-coop { width: min(100%, 340px); display: flex; flex-direction: column; align-items: stretch; gap: 3px; color: #fff; }
+.pt-coop .pt-seg button { font-weight: 700; }
+.pt-coop .pt-seg button:disabled { cursor: default; }
+.pt-coop.on .pt-seg button.on { color: #fff; background: linear-gradient(#ff8a7a, #d8432f); box-shadow: 0 2px 0 #8f2116; }
+.pt-coop.no .pt-seg { opacity: .5; }
+.pt-coop small { font-size: 11px; line-height: 1.35; text-align: center; opacity: .9; text-wrap: balance; }
+.pt-coop small:empty { display: none; }
+.pt-sides { display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 13px; color: #fff; }
+.pt-sides b { padding: 1px 10px; border-radius: 999px; font-weight: 800; white-space: nowrap; }
+.pt-sides b.h { background: #2f74d8; }
+.pt-sides b.c { background: #d8432f; }
+.pt-sides i { font-style: normal; font-weight: 900; color: #ffe14a; }
+.pt-seats.coop .pt-seat.side-h { box-shadow: inset 0 0 0 2px #5aa0ff; }
+.pt-seats.coop .pt-seat.side-h.me { box-shadow: inset 0 0 0 2px #ffe14a, 0 0 0 2px #5aa0ff; }
+.pt-seats.coop .pt-seat.side-c { background: rgba(216, 67, 47, .28); box-shadow: inset 0 0 0 2px #ff8a7a; }
+.pt-room .pt-rtag.co { color: #fff; background: #8a3fd8; }
+@media (max-height: 560px) and (orientation: landscape) {
+  .pt-roomv .pt-coop .pt-seg button { padding: 4px 2px; font-size: 12.5px; }
+  .pt-roomv .pt-coop small { font-size: 10px; }
+  .pt-roomv .pt-sides { font-size: 12px; }
+}

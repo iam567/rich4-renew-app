@@ -42,8 +42,13 @@ export function scores(x: PlayerStats): { fierce: number; woe: number } {
 
 /** Which board set a game's map is: `m<id>`, the game's own maps only (the user 2026-11-16: 玩家自創的地圖不算); '' none. */
 export function mapKey(g: Game): string {
-  return g.settings.myMap ? '' : `m${g.settings.mapId}`;
+  return g.settings.myMap || NO_BOARDS.has(g.settings.mapId) ? '' : `m${g.settings.mapId}`;
 }
+/**
+ * The game's own maps without boards: 盛世起航 (112) is won by the first ship home, not by breaking every computer — the
+ * boards' figures (how fast, how rich at the last bankruptcy) say nothing there.
+ */
+export const NO_BOARDS: ReadonlySet<number> = new Set([112]);
 
 /** Why a finished game cannot go on the boards ('' it can). `winner` the winning player's index. */
 export function notRanked(g: Game, winner: number): string {

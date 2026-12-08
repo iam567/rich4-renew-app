@@ -85,6 +85,8 @@ export function goldenRun(mapId: number, days: number): string {
   if (Array.isArray(stocks.positions) && !stocks.positions.length && stocks.nextPosition === 1) { delete stocks.positions; delete stocks.nextPosition; }
   // ＨＯＴＥＬ１１ (2026-11-07): 派對模式 only, so none here.
   if (stocks.hotelSlot === -1 && stocks.hotelBoss === 0) { delete stocks.hotelSlot; delete stocks.hotelBoss; }
+  // 認購上限 (issue #148, compat 'subscribe-cap', 1.3.1): the tile's sales count, empty before it — left out then.
+  if (Array.isArray(stocks.subscribed) && !stocks.subscribed.length) delete stocks.subscribed;
   h.update(JSON.stringify(save));
   return h.digest('hex').slice(0, 16);
 }
@@ -108,6 +110,24 @@ const AUCTION: Record<number, string> = { ...TAX, 6: 'a395d6d52a753c2d', 7: '987
 
 /** The runs as the game plays now: AUCTION with the 嫁禍卡 passed on and a blast's hotel guests to the hospital (2026-11-24). */
 const NOW: Record<number, string> = { ...AUCTION };
+/** OPEN with a company's tile selling at most 2,000 of its shares in a game (compat 'subscribe-cap', 1.3.1; issue #148). */
+const CAP: Record<number, string> = {
+  0: '73696ff530178026',
+  1: 'b1fdfe3b55317658',
+  2: '1ee20cf19743ca59',
+  3: '3c931bcff3696131',
+  4: 'b9f64466bd64fd2b',
+  5: '848b66a0b8703465',
+  6: '6f39068f2eaaad05',
+  7: '3a0597846ffafe59',
+  100: '8cb9be2229cb4870',
+  101: 'b8079ab3dfe5c42c',
+  102: 'a4166db5c226ceaf',
+  103: 'bd1284939270c945',
+  104: 'b3218e3a576ed28e',
+};
+/** CAP with 除夕 by the game's own table (compat 'lunar-table', 1.4.0): only 武俠's run has one — 2027's a day earlier than this machine's ICU has it. */
+const LUNAR: Record<number, string> = { ...CAP, 5: '906a3a4a94a0d513' };
 /** NOW with a company's 保留股份 on the market (compat 'open-shares', 2026-11-25). */
 const OPEN: Record<number, string> = {
   0: '16f7db74a17819ae',
@@ -226,8 +246,25 @@ describe.skipIf(!have)('normal mode is unchanged by 大富豪模式 local events
   // before them; NOW holds the runs with them, as the game plays now.)
   beforeAll(() => { HOLIDAY_GIFT.on = false; STOCK_TAX_INDEX.on = true; REMAKE_FRAME_CHAIN.on = false; REMAKE_HOTEL_BLAST.on = false; });
   afterAll(() => { HOLIDAY_GIFT.on = true; STOCK_TAX_INDEX.on = false; REMAKE_FRAME_CHAIN.on = true; REMAKE_HOTEL_BLAST.on = true; });
-  it('as the game plays now (NOW with the 保留股份 on the market, 2026-11-25) every map plays as OPEN', () => {
+  it('as the game plays now (CAP with 除夕 by the table, 1.4.0) every map plays as LUNAR', () => {
     HOLIDAY_GIFT.on = true; STOCK_TAX_INDEX.on = false; goldenLevel = undefined; REMAKE_FRAME_CHAIN.on = true; REMAKE_HOTEL_BLAST.on = true;
+    try {
+      const got: Record<number, string> = {};
+      for (const id of MAPS) got[id] = goldenRun(id, 200);
+      if (process.env.RICH4_PRINT_GOLDEN) console.log('LUNAR', JSON.stringify(got));
+      expect(got).toEqual(LUNAR);
+    } finally { HOLIDAY_GIFT.on = false; STOCK_TAX_INDEX.on = true; goldenLevel = '1.2.2'; REMAKE_FRAME_CHAIN.on = false; REMAKE_HOTEL_BLAST.on = false; }
+  }, 120_000);
+  it('at 1.3.3 (OPEN with a company tile selling at most 2,000 shares, 1.3.1; 除夕 by the device\'s calendar) every map plays as CAP', () => {
+    HOLIDAY_GIFT.on = true; STOCK_TAX_INDEX.on = false; goldenLevel = '1.3.3'; REMAKE_FRAME_CHAIN.on = true; REMAKE_HOTEL_BLAST.on = true;
+    try {
+      const got: Record<number, string> = {};
+      for (const id of MAPS) got[id] = goldenRun(id, 200);
+      expect(got).toEqual(CAP);
+    } finally { HOLIDAY_GIFT.on = false; STOCK_TAX_INDEX.on = true; goldenLevel = '1.2.2'; REMAKE_FRAME_CHAIN.on = false; REMAKE_HOTEL_BLAST.on = false; }
+  }, 120_000);
+  it('at 1.3.0 (NOW with the 保留股份 on the market, 2026-11-25) every map plays as OPEN', () => {
+    HOLIDAY_GIFT.on = true; STOCK_TAX_INDEX.on = false; goldenLevel = '1.3.0'; REMAKE_FRAME_CHAIN.on = true; REMAKE_HOTEL_BLAST.on = true;
     try {
       const got: Record<number, string> = {};
       for (const id of MAPS) got[id] = goldenRun(id, 200);

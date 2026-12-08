@@ -25,7 +25,7 @@ const hex = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
 export const money = (n: number) => Math.trunc(n).toLocaleString('en-US');
 const signed = (n: number) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${money(Math.abs(n))}`;
 /** Facility types (02 §4, 大富翁城's halls 5..9). */
-export const FACILITY_NAMES = ['公園', '旅館', '購物中心', '加油站', '研究所', '輪盤館', '二十一點館', '百家樂館', '德州撲克館', '骰寶館', '居酒屋', '陪酒店', '泡泡浴', '情人酒店'];
+export const FACILITY_NAMES = ['公園', '旅館', '購物中心', '加油站', '研究所', '牛牛館', '二十一點館', '百家樂館', '德州撲克館', '炸金花館', '居酒屋', '陪酒店', '泡泡浴', '情人酒店'];
 const toolName = (id: number) => TOOLS.find(t => t.id === id)?.name ?? `道具${id}`;
 
 const icon = (name: StatIcon, cls = 'rs-ic') => `<img class="${cls}" src="${statIcon(name)}" alt="" onerror="this.remove()">`;
@@ -111,13 +111,15 @@ function rankRow(bank: SpriteBank, x: PlayerResult, on: boolean): string {
 
 function defaultHero(bank: SpriteBank, r: GameResults, o: ResultsOptions): string {
   const w = r.players.find(p => p.winner), me = featured(r);
-  const who = w ?? me;
+  const who = r.coop?.side === 'human' ? me : w ?? me;
   const lost = !w || (!w.human && r.players.some(p => p.human));
-  const title = w ? `${playerName(who)}獲勝！` : '遊戲結束';
+  // 協同作戰 (the user 2026-11-28): the side that won together, and both sides' 總資產
+  const title = r.coop ? (r.coop.side === 'human' ? '玩家聯手獲勝！' : '電腦聯手獲勝！') : w ? `${playerName(who)}獲勝！` : '遊戲結束';
+  const sides = r.coop ? `<div class="rs-coop"><span class="h${r.coop.side === 'human' ? ' win' : ''}">玩家隊 ${money(r.coop.humans)}</span><span class="c${r.coop.side === 'cpu' ? ' win' : ''}">電腦隊 ${money(r.coop.cpus)}</span></div>` : '';
   return `<div class="rs-hero${lost ? ' lost' : ''}">
     <div class="rs-hero-face">${w ? '<i class="rs-crown"></i>' : ''}${face(bank, who.character, w ? 'big' : 'big grey')}</div>
     <div class="rs-hero-text"><div class="rs-title">${esc(title)}</div>
-      <div class="rs-sub">${icon('days', 'rs-ic small')}${[esc(o.mapName), `${r.days} 天`, format(r.date), ...(lost && me.human ? [`你是第 ${me.rank} 名`] : [])].map((t, i, a) => `<span class="ph">${t}${i < a.length - 1 ? '・' : ''}</span>`).join('')}</div></div></div>`;
+      <div class="rs-sub">${icon('days', 'rs-ic small')}${[esc(o.mapName), `${r.days} 天`, format(r.date), ...(lost && me.human && !r.coop ? [`你是第 ${me.rank} 名`] : [])].map((t, i, a) => `<span class="ph">${t}${i < a.length - 1 ? '・' : ''}</span>`).join('')}</div>${sides}</div></div>`;
 }
 
 const confetti = (n: number) => Array.from({ length: n }, (_, i) => `<i style="--x:${(i * 37) % 100}%;--d:${(i % 9) * 0.21}s;--h:${(i * 53) % 360}"></i>`).join('');

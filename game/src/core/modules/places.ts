@@ -265,7 +265,7 @@ export class Places {
       e = Number(yield ask({ t: 'choose', p: p.id, title: '魔法屋', text: `對象：${MAGIC_GROUPS[group]}（${names}）`, options, cancellable: false, screen: 'magic' }));
       if (!(e >= 0 && e < 12)) e = 6;
     } else if (targets.includes(p)) e = 6;
-    else if (g.hellRules() && g.aiLevel(p) === 3) e = g.smart.magicSpell(p, targets); // 地獄: what hurts the humans most
+    else if ((g.hellRules() && g.aiLevel(p) === 3) || g.coop) e = g.smart.magicSpell(p, targets); // 地獄 / 協同作戰: what hurts the other side most
     else { e = g.rng.below(11); if (e === 6) e = 7; }
     yield { t: 'fx', kind: 'magic', p: p.id, data: { group, magic: e, targets: targets.map(q => q.id) } };
     yield* this.castMagic(p, e, targets);
@@ -630,7 +630,8 @@ export class Places {
     }
     // The NPC's own job, only on the map and not sleepwalking.
     if (n.where === 0 && !n.sleepwalk) {
-      const victim = g.occupants(node.id).find(q => q.whoPlays !== 0 && q.id !== master.id);
+      // (協同作戰: a hired NPC leaves its master's teammates alone — Game.teammates)
+      const victim = g.occupants(node.id).find(q => q.whoPlays !== 0 && q.id !== master.id && !g.teammates(master, q));
       if (kind === 0 && victim) {
         // core_actions:3600-3640: half the points, rounded down, are taken (「偷取%s\n\n%d點點券！」 1000 ms).
         const taken = victim.points >> 1;
@@ -652,7 +653,7 @@ export class Places {
           // message box 「強盜搶奪銀行\n\n得款%d元\n\n給%s！」 2000 ms with the total (core_actions:3700-3760).
           let total = 0;
           for (const q of g.players) {
-            if (!q.whoPlays || q.id === master.id || !master.whoPlays) continue;
+            if (!q.whoPlays || q.id === master.id || !master.whoPlays || g.teammates(master, q)) continue;
             const amount = Math.trunc(q.bank * 0.2);
             if (amount > 0) total += yield* g.transfer(q.id, master.id, amount, 5, '搶劫', true);
             if (g.over) return 0;
@@ -691,7 +692,7 @@ export class Places {
     if (land || fac) {
       const owner = land ? land.owner : fac!.owner;
       const payer = g.players[owner - 1];
-      if (!owner || owner === me || !payer?.whoPlays) return;
+      if (!owner || owner === me || !payer?.whoPlays || g.teammates(master, payer)) return;
       if (kind === 2) {
         const worth = land ? g.board.lands.filter(l => l.owner === owner && l.name === land.name).reduce((a, l) => a + l.price, 0) : fac!.price;
         const amount = worth * g.priceIndex;

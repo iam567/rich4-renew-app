@@ -150,6 +150,8 @@ export interface MakerMap {
   stocks?: { group: number; names: string[] };
   /** 特殊規則 (rules.ts): the rules the map's maker switched on. */
   switches?: MapSwitches;
+  /** 大型用地 (plots.ts): the five buildings the map's large plots may carry (facility types; none: the original five). */
+  plots?: number[];
   /** playHash of the map when its maker last won a game on it (see cleared). */
   cleared?: string;
   /** Its id in the 地圖庫 once sent there (library.ts). */
@@ -166,6 +168,9 @@ export interface MakerMap {
   paint?: string;
   /** 官方地圖 only: tall pieces open a hole round an actor behind them (MapArt.reveal). */
   reveal?: boolean;
+  /** 官方地圖 only: the whole board is the sea (盛世起航's 航海圖) — a square on water is a sea square, not a bridge: things
+   * may be dropped and players start there (compile.ts), and no road is drawn under it (layers.drawRoads, as ever). */
+  sea?: boolean;
   /**
    * 官方地圖 only (長安, the user 2026-11-19: 「地標小圓盤還沒換過來素材」): the map's own event pads, a set of ours in
    * maps/remake/maker/pads/<set>/pad-<key>.webp (padKey), drawn instead of map#24's.
@@ -173,6 +178,8 @@ export interface MakerMap {
   pads?: string;
   /** 官方地圖 only: the map's own squares {square id: kind} (長安's 驛站 / 鬥雞場 / 貢院 / 發配所), their pads by kind. */
   specials?: Record<string, string>;
+  /** 盛世起航 · 航海圖 only: the squares' identities {square id: a station's code (港口 'QZ', 關口 'G1', 補給島 'BJ', 南京 'NJ') or a village's 'V<n>'} (core/shengshi.ts). */
+  seaKeys?: Record<string, string>;
   /** 官方地圖 only: passers-by (ui/mk-street.ts) — their sprites (4 directions × 4 walk phases) and the lanes they walk (world px). */
   crowd?: { kinds: number[]; paths: [number, number][][]; hot?: [number, number, number, number][]; areas?: [number, number, number, number, number[]][] };
   // (`areas`: [x0, y0, x1, y1, kinds] — a walker inside one wears its kinds instead: 清明上河's 梁山 walks only 魯智深 and 武松)
@@ -268,8 +275,8 @@ export function listMaps(): MapEntry[] {
  */
 export function playHash(m: MakerMap): string {
   // (a lot's 微調 is its look only)
-  // (特殊規則 joined the list later: only when there are some, so the wins before it stand)
-  const s = JSON.stringify([m.w, m.h, m.nodes, m.lots.map(({ adj: _a, style: _s, ...l }) => l), m.streets, m.deck ?? null, m.stocks ?? null, ...(m.switches ? [m.switches] : [])]);
+  // (特殊規則 joined the list later: only when there are some, so the wins before it stand; 大型用地's five the same)
+  const s = JSON.stringify([m.w, m.h, m.nodes, m.lots.map(({ adj: _a, style: _s, ...l }) => l), m.streets, m.deck ?? null, m.stocks ?? null, ...(m.switches ? [m.switches] : []), ...(m.plots?.length ? [['plots', ...m.plots]] : [])]);
   let a = 0x811c9dc5, b = 0x01000193;
   for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); a = Math.imul(a ^ c, 0x01000193); b = Math.imul(b + c, 0x5bd1e995) ^ (b >>> 15); }
   return (a >>> 0).toString(36) + (b >>> 0).toString(36);
@@ -297,7 +304,11 @@ const PAD_KEY: Record<number, string> = { 14: 'bank', 15: 'shop', 2: 'news', 3: 
   12: 'p10', 6: 'sky', 7: 'ball', 8: 'peng', 1: 'park', 5: 'hosp', 4: 'prison' };
 const SPECIAL_PAD: Record<string, string> = { 'post-w': 'post', 'post-c': 'post', 'post-e': 'post', cock: 'cock', exam: 'exam', exile: 'exile', move: 'move',
   // 清明上河's own squares (its 貢院 is `exam` too: each set has its own pad-exam.webp)
-  boat: 'boat', ling: 'ling', juyi: 'juyi', tiger: 'tiger', gang: 'gang', inn: 'inn', wrestle: 'wrestle', pig: 'pig', land: 'land' };
+  boat: 'boat', ling: 'ling', juyi: 'juyi', tiger: 'tiger', gang: 'gang', inn: 'inn', wrestle: 'wrestle', pig: 'pig', land: 'land',
+  // 盛世起航's 龍江寶船廠 (tools/tycoon-art/nanjing_pads.py)
+  yard: 'yard',
+  // 盛世起航's sea chart (tools/tycoon-art/sea_pads.py, tools/tycoon-art/sea_ground.py)
+  port: 'port', home: 'home', gate: 'gate', isle: 'isle', encounter: 'big', quest: 'quest', academy: 'academy', seagame: 'game' };
 export function padUrl(m: { pads?: string; specials?: Record<string, string> }, n: { id: number; ev: number }, dir: string): string | null {
   if (!m.pads || !/^[a-z0-9-]+$/.test(m.pads)) return null;
   const key = SPECIAL_PAD[m.specials?.[String(n.id)] ?? ''] ?? PAD_KEY[n.ev];

@@ -1,0 +1,49 @@
+/* 航海紀要 (sea-log.ts): the 狀態條's look (status-strip.css) at the map's bottom LEFT, a gold edge; its sheet opens upward */
+.ss.sl { right: auto; left: 6px; top: auto; bottom: 6px; z-index: 3; max-width: min(300px, calc(100% - 12px)); }
+.ss.sl .ss-tog, .ss.sl .ss-main, .ss.sl .ss-list { border-color: rgba(241, 207, 115, .9); background: rgba(10, 22, 52, .82); }
+.ss.sl .ss-tog { color: #f1cf73; }
+.sl-name { flex: none; padding: 0 2px 0 5px; font-weight: 800; color: #f1cf73; white-space: nowrap; }
+.ss.sl .cl-t.up { color: #9dffb0; } .ss.sl .cl-t.down { color: #ffb0a8; }
+.ss.sl .ss-list { right: auto; left: 0; top: auto; bottom: 30px; display: block; width: min(300px, calc(100vw - 24px)); max-height: min(46vh, 320px); overflow-y: auto;
+  overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 6px 10px 8px; }
+.ss.sl .ss-list[hidden] { display: none; }
+.sl-head { position: sticky; top: -6px; z-index: 1; margin: -6px -10px 4px; padding: 6px 10px; font-size: 13px; font-weight: 800; color: #f1cf73; background: rgba(10, 22, 52, .97);
+  border-bottom: 1px solid rgba(241, 207, 115, .4); }
+.sl-head small { margin-left: 8px; font-size: 10px; font-weight: 400; color: #c9c3a8; }
+.sl-who { display: flex; align-items: center; gap: 6px; margin-top: 7px; font-size: 12.5px; color: #fff; }
+.sl-row { position: relative; margin: 4px 0 0 9px; padding-left: 15px; font-size: 12px; line-height: 1.35; font-weight: 700; color: #f2f0e6; white-space: normal; word-break: break-all;
+  border-left: 1.5px solid rgba(241, 207, 115, .35); }
+.sl-row::before { content: ''; position: absolute; left: 5px; top: .55em; width: 4px; height: 4px; border-radius: 50%; background: currentColor; opacity: .8; }
+/* a phone (the user 2026-12-07: 「在手機上還是太佔地方了，框架和文字 都縮小一下」): a narrower sheet, smaller words, less of the map covered */
+@media (max-width: 600px), (max-height: 600px) {
+  .ss.sl { max-width: min(210px, calc(100% - 12px)); font-size: 10.5px; }
+  .ss.sl .ss-tog, .ss.sl .ss-main { height: 22px; }
+  .ss.sl .ss-tog { line-height: 19px; font-size: 9px; }
+  .ss.sl .ss-main { padding: 0 7px 0 3px; gap: 4px; }
+  .ss.sl .ss-face { width: 14px; height: 14px; }
+  .ss.sl .ss-list { bottom: 25px; width: min(205px, calc(100vw - 24px)); max-height: min(32vh, 190px); padding: 4px 7px 6px; border-radius: 8px; }
+  .sl-head { top: -4px; margin: -4px -7px 2px; padding: 4px 7px; font-size: 10.5px; }
+  .sl-head small { display: none; }
+  .sl-who { margin-top: 4px; gap: 4px; font-size: 10.5px; }
+  .sl-row { margin: 2px 0 0 6px; padding-left: 11px; font-size: 10px; line-height: 1.3; }
+  .sl-row::before { left: 4px; width: 3px; height: 3px; }
+}
+
+/* 任務 (sea-quests.ts): the same strip right above the 航海紀要 (down on its place while that one has nothing to say) */
+.ss.sl.sq { bottom: 36px; }
+.ss.sl[hidden] + .ss.sl.sq { bottom: 6px; }
+.ss.sq .ss-d.late, .sq-m .late { color: #ffb0a8; }
+.sq-q { margin-top: 8px; padding-top: 6px; border-top: 1px dashed rgba(241, 207, 115, .3); }
+.sq-h { display: flex; align-items: baseline; gap: 6px; font-size: 12.5px; color: #fff; }
+.sq-h b { min-width: 0; }
+.sq-h i { flex: none; font-style: normal; font-size: 10px; color: #f1cf73; letter-spacing: -1px; }
+.sq-m { margin: 3px 0 0 9px; font-size: 11px; line-height: 1.35; color: #c9c3a8; }
+@media (max-width: 600px), (max-height: 600px) {
+  .ss.sl.sq { bottom: 31px; }
+  .ss.sl[hidden] + .ss.sl.sq { bottom: 6px; }
+  .ss.sq .ss-list { max-height: min(60vh, 250px); }   /* (three quests whole) */
+  .sq-q { margin-top: 5px; padding-top: 4px; }
+  .sq-h { font-size: 10.5px; gap: 4px; }
+  .sq-h i { font-size: 8.5px; }
+  .sq-m { margin: 2px 0 0 6px; font-size: 9.5px; }
+}

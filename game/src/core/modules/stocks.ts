@@ -23,7 +23,14 @@ export const LEVERAGE = [2, 3, 5];
 export interface Position { id: number; p: number; slot: number; long: boolean; lev: number; shares: number; entry: number; margin: number }
 
 /** The official maps made in the map editor (exported as map files): their own companies link like a player's map's. */
-export const EDITOR_MADE_MAPS = new Set([110, 111]);   // 長安, 清明上河
+export const EDITOR_MADE_MAPS = new Set([110, 111, 112]);   // 長安, 清明上河, 盛世起航's 南京城 (its five companies had no shares to subscribe: 「餘股:0」, the user 2026-12-06)
+/**
+ * A company whose shares are never on the market (the user 2026-12-06, 盛世起航's 龍江船廠: 「這個股票必須得到這個地方以後才能
+ * 搶，就是你在那個交易所買不到…才能認購，而且每個人是限購的」): all ten thousand wait at its own building, 1,000 a visit,
+ * with no SUBSCRIBE_CAP; sold shares go back there. Whoever holds the most is its 董事長 as ever (rerank) — and at
+ * 龍江寶船廠 that is worth a ship (core/shengshi-voyage.ts).
+ */
+export const TILE_ONLY: Record<number, string> = { 112: '龍江船廠' };
 import { WheelKind } from './wheel';
 
 const f32 = Math.fround;
@@ -156,6 +163,9 @@ const FACILITY_TOP = [...FACILITY_MAX, 5, 5, 5, 5];
 /** Fee names by company category (ref_0047528e → ref_0047517c, 02 §6). */
 const FEE_NAME: Record<number, string> = { 1: '旅遊費', 3: '電腦費', 4: '保險費', 5: '修車費', 6: '加油費', 11: '工程費', 12: '過路費' };
 
+/** The most shares a company's own tile sells in a game, to everyone together (issue #148). */
+export const SUBSCRIBE_CAP = 2000;
+
 export class Stocks {
   /** Market closed for N days (0x4990dc, bit 7 = reopens tomorrow). */
   restDays = 0;
@@ -176,6 +186,8 @@ export class Stocks {
   positions: Position[] = [];
   /** The next position's id. */
   nextPosition = 1;
+  /** Shares sold at each company's own tile this game, by company index (issue #148: at most SUBSCRIBE_CAP each). */
+  subscribed: number[] = [];
 
   /** The slot ＨＯＴＥＬ１１ took (派對模式), -1 none. */
   hotelSlot = -1;
@@ -225,6 +237,7 @@ export class Stocks {
     }
     if (EDITOR_MADE_MAPS.has(g.board.mapId)) this.ownShares = true;
     for (const c of g.board.companies) c.freeShares = c.stockSlot < 12 ? 10000 - this.stocks[c.stockSlot].floatPool : 0;
+    for (const c of g.board.companies) if (c.stockSlot < 12 && TILE_ONLY[g.board.mapId] === c.name) { c.freeShares = 10000; this.stocks[c.stockSlot].floatPool = 0; }
     this.ranks = g.board.companies.map(c => [c.controller, 0, 0, 0]);
     this.refreshQuotas();
     this.update();
@@ -304,6 +317,7 @@ export class Stocks {
     if (!s || !LEVERAGE.includes(lev) || g.world || !g.settings.party || !(count > 0)) return '無法開倉';
     if (!this.open()) return '本日休市';
     if (s.suspendDays) return '暫停交易';
+    if (g.banned('stocks', slot)) return '本局沒有這支股票';
     if (long && trendOf(s) === Trend.LimitUp) return '漲停無法做多';
     if (!long && trendOf(s) === Trend.LimitDown) return '跌停無法做空';
     const shares = Math.min(Math.trunc(count), Math.trunc((p.bank * lev) / s.price));
@@ -384,6 +398,7 @@ export class Stocks {
     for (const [i, s] of this.stocks.entries()) {
       const pool = this.onMarket(i);
       s.turnQuota = pool <= 1000 ? pool : Math.trunc((pool * (1000 + this.g.rng.rand() % 2000)) / 10000);
+      if (this.g.banned('stocks', i)) s.turnQuota = 0;   // 自訂規則: never on the market
     }
     if (this.openShares()) this.openQuotas = true;
   }
@@ -523,7 +538,9 @@ export class Stocks {
   /** A company's 保留股份 can be bought on the market as well (the user 2026-11-25, compat 'open-shares'). */
   private openShares(): boolean { return ruleOn(this.g.settings.level, 'open-shares'); }
   /** What the market holds of a stock: the floating shares and, with open-shares, the company's own. */
-  onMarket(slot: number): number { return this.stocks[slot].floatPool + (this.openShares() ? Math.max(0, this.companyOf(slot)?.freeShares ?? 0) : 0); }
+  /** Its shares are had at the company's building only (TILE_ONLY). */
+  tileOnly(slot: number): boolean { const n = TILE_ONLY[this.g.board.mapId]; return !!n && this.g.board.companies.some(c => c.stockSlot === slot && c.name === n); }
+  onMarket(slot: number): number { return this.tileOnly(slot) ? 0 : this.stocks[slot].floatPool + (this.openShares() ? Math.max(0, this.companyOf(slot)?.freeShares ?? 0) : 0); }
 
   /** _rich4_buy_stock market mode (03 §5.2): from the bank deposit, within the turn quota. */
   buyMarket(p: Player, slot: number, n: number): boolean {
@@ -562,7 +579,9 @@ export class Stocks {
     if (h.shares === 0) h.avgCost = 0;
     const proceeds = Math.trunc(n * s.price);
     this.g.stats?.stockSold(p.id, n, toBank ? proceeds : 0, basis);
-    s.turnQuota += n; s.floatPool += n;
+    // (a company's whose shares are only subscribed: back to its building)
+    const home = this.tileOnly(slot) ? this.g.board.companies.find(c => c.stockSlot === slot) : undefined;
+    if (home) home.freeShares += n; else { s.turnQuota += n; s.floatPool += n; }
     if (toBank) p.bank += proceeds; else this.g.lotteryPool += proceeds;
     this.rerank(p.id, slot);
     return proceeds;
@@ -656,12 +675,14 @@ export class Stocks {
       rows.push({ company: c.name, profit: c.fundA, each });
       if (total) c.fundA = 0;
     });
-    yield { t: 'fx', kind: 'dividends', data: { rows, pay: [...pay] } };
+    // (盛世起航 at sea — the user 2026-12-08: 「每月15號 彈出那個上市公司分紅 也不要彈出來了」: paid without the table)
+    if (!g.rules?.quietDividends) yield { t: 'fx', kind: 'dividends', data: { rows, pay: [...pay] } };
     for (const p of g.players) {
       if (!p.whoPlays) continue;
       p.bank += pay[p.id];
       if (p.bank < 0) {
         p.cash += p.bank; p.bank = 0;
+        if (p.cash < 0) yield* g.rescue(p, -p.cash); // 協同作戰: a teammate's gift
         if (p.cash < 0 && !g.challenge) { p.cash = 0; yield* g.bankrupt(p); if (g.over) return; }
       }
     }
@@ -671,7 +692,7 @@ export class Stocks {
 
   /** Computer's stock trading at the start of its turn (03 §9.2-§9.3). */
   *aiTrade(p: Player): Flow {
-    if (this.g.settings.mapRules?.noStocks) return; // 自建地圖's 不能炒股
+    if (this.g.facOff('noStocks')) return; // 自建地圖's 不能炒股
     yield* this.aiBuy(p);
     if (this.g.over || !p.whoPlays) return;
     yield* this.aiSell(p);
@@ -857,7 +878,7 @@ export class Stocks {
     const g = this.g;
     // 大富豪模式: one screen for the five cities' 60 stocks (docs/rules/17 §5).
     if (g.world) { yield* g.world.hooks.humanMarket(p, g); return; }
-    if (g.settings.mapRules?.noStocks) { yield* g.say(undefined, '這張地圖不能炒股'); return; }
+    if (g.facOff('noStocks')) { yield* g.say(undefined, '這一局不能炒股'); return; }
     if (!this.open()) { yield* g.say(undefined, '本日休市'); return; }
     // 即時制 (the user 2026-11-08): the prices of the moment the market was opened hold for every trade in it, however the
     // days go on meanwhile (the screen leaves by itself after three days)
@@ -890,7 +911,7 @@ export class Stocks {
   /** One trade the market screen asked for, checked as the original does (03 §5.2-5.3); `shown`: the slot the screen knows it by. */
   *trade(p: Player, slot: number, buy: boolean, count: number, shown = slot, lock?: number[]): Flow {
     const g = this.g, s = this.stocks[slot], h = this.holdings[p.id][slot];
-    if (s.suspendDays || g.settings.mapRules?.noStocks) return;
+    if (s.suspendDays || g.facOff('noStocks') || g.banned('stocks', slot)) return;
     // `lock`: 即時制's prices of the moment the market was opened, used for this one trade (put back at once)
     const at = <T>(f: () => T): T => { const real = s.price; if (lock?.[slot]) s.price = lock[slot]; try { return f(); } finally { s.price = real; } };
     if (buy) {
@@ -965,7 +986,11 @@ export class Stocks {
   /** Stopping on a company tile: controller services, fees, then the share subscription offer (02 §5, 03 §5.5). */
   *landOnCompany(p: Player, c: Company): Flow {
     const g = this.g, at = p.node;
+    // 自訂規則 (the user 2026-11-28: 「限制沒有這個電腦公司股票的話，那你路過以後就是個空白格」)
+    if (c.stockSlot < 12 && g.banned('stocks', c.stockSlot)) return;
     if (c.controller === p.id + 1) { const ship = g.rules?.companyShip?.(g, p, c); if (ship) yield* ship.boss(); else yield* this.controllerService(p, c); }
+    // 協同作戰 (core/game.ts teammates): a teammate's company takes no fee
+    else if (c.controller && g.teammates(p, c.controller - 1)) { if (FEE_NAME[c.category]) yield* g.say(undefined, `${g.name(c.controller - 1)}是隊友，免付${FEE_NAME[c.category]}！`); }
     else if (c.controller) yield* this.companyFee(p, c);
     if (g.over || !p.whoPlays || p.node !== at) return;   // (shipped off: no shares from there)
     yield* this.subscribe(p, c);
@@ -1111,22 +1136,31 @@ export class Stocks {
   /** Share subscription fcn_0041d1a9 (03 §5.5): cash, trunc(valuation / 10000) each, at most 1000 per visit. */
   private *subscribe(p: Player, c: Company): Flow {
     const g = this.g;
-    if (p.sleepwalk || !p.whoPlays || c.freeShares <= 0 || this.slotOf(c) < 0 || g.settings.mapRules?.noStocks) return;
+    if (p.sleepwalk || !p.whoPlays || c.freeShares <= 0 || this.slotOf(c) < 0 || g.facOff('noStocks')) return;
     const unit = Math.trunc(c.value / 10000);
     if (unit <= 0) return;
-    const max = Math.min(Math.trunc(p.cash / unit), 1000, c.freeShares);
+    // issue #148 (the user 2026-11-28: 「那個地方只能賣最大2000股，賣完之後就不賣了…再想買的話就只能去股市」): the tile
+    // sells at most SUBSCRIBE_CAP of a company's shares in a game, to everyone together; then only the market
+    const only = this.tileOnly(c.stockSlot);
+    const idx = g.board.companies.indexOf(c), capped = !only && ruleOn(g.settings.level, 'subscribe-cap');
+    const left = capped ? Math.max(0, SUBSCRIBE_CAP - (this.subscribed[idx] ?? 0)) : Infinity;
+    if (left <= 0) { if (g.isHuman(p)) yield* g.say(p.id, `${c.name}的認購股份已經賣完\n\n想買請到股市`); return; }
+    const max = Math.min(Math.trunc(p.cash / unit), 1000, c.freeShares, left);
     let n: number;
     if (g.isHuman(p)) {
       if (max <= 0) return;
-      const yes = (yield ask({ t: 'yesno', p: p.id, kind: 'subscribe', text: `${c.name}\n\n每股售價${unit}\n\n是否認購股份？`, price: unit })) as boolean;
+      const yes = (yield ask({ t: 'yesno', p: p.id, kind: 'subscribe', text: `${c.name}\n\n每股售價${unit}${capped ? `\n還剩${left}股可認購` : only ? `\n股市買不到，只在這裡認購\n每次最多 1000 股，還剩 ${c.freeShares} 股` : ''}\n\n是否認購股份？`, price: unit })) as boolean;
       if (!yes) return;
       n = Math.trunc(Number(yield ask({ t: 'amount', p: p.id, title: `認購${c.name}`, text: `每股${unit}元`, min: 0, max, step: 1 })));
       n = n > 0 ? Math.min(n, max) : 0;
     } else {
       const reserve = Math.trunc(g.fund * 0.3) * g.priceIndex;
-      n = p.cash - reserve > 0 ? Math.min(max, Math.trunc((p.cash - reserve) / unit)) : 0;
+      // (a map's own reckoning: 盛世起航's computers after 龍江船廠's chair — it may bring cash over from the deposit)
+      const own = g.rules?.aiSubscribe?.(g, p, c, Math.min(1000, c.freeShares, left), unit);
+      n = own ?? (p.cash - reserve > 0 ? Math.min(max, Math.trunc((p.cash - reserve) / unit)) : 0);
     }
     if (n <= 0) return;
+    if (capped) this.subscribed[idx] = (this.subscribed[idx] ?? 0) + n;
     const changed = this.buyPrimary(p, c, n);
     yield { t: 'fx', kind: 'stock-subscribe', p: p.id, data: { slot: c.stockSlot, n, price: unit } };
     if (changed) {

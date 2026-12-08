@@ -18,6 +18,9 @@
 .cne-opts { flex: 1; display: flex; flex-direction: row-reverse; justify-content: space-evenly; align-items: stretch; }
 .cne-scene button.cne-opt { position: relative; writing-mode: vertical-rl; text-orientation: upright; display: flex; flex-direction: row; align-items: center; gap: 18px; max-height: 100%; overflow: visible; padding: 6px 4px; border: 0; background: none;
   cursor: pointer; font-family: var(--brush); color: #1a1410; transition: opacity .4s, transform .15s; border-radius: 10px; }
+/* each answer as wide as its share of the paper, not only its column of words (a phone's tap beside the words did
+   nothing: the player thought the hall had frozen) */
+.cne-scene .cne-opts:not(.answered) button.cne-opt { flex: 1 1 0; min-width: 0; justify-content: flex-start; }
 .cne-scene button.cne-opt:hover { background: rgba(176, 30, 24, .07); }
 .cne-opt i { font-style: normal; display: inline-flex; align-items: center; justify-content: center; width: 50px; height: 50px; border: 3px solid #b01e18; border-radius: 50%;
   font-size: 28px; color: #b01e18; writing-mode: horizontal-tb; }

@@ -205,10 +205,10 @@ function refOwner(g: Game, ref: number): number | undefined {
 }
 function refLevel(g: Game, ref: number): number { return ref < 4000 ? g.board.lands[ref - 2001].level : g.board.facilities[ref - 4001].level; }
 function nodeOf(g: Game, ref: number): number | undefined { return g.board.nodes.find(n => n.ref === ref)?.id; }
-/** The card pool weighted by the copies left (04 §4.1), drawn with the module's stream. */
+/** The card pool weighted by the copies left (04 §4.1), drawn with the module's stream; without the cards the map never gives. */
 function cardPool(g: Game): number[] {
-  const out: number[] = [];
-  for (let i = 0; i < CARDS.length; i++) for (let k = 0; k < (g.cards.remaining[i] ?? 0) && out.length < 128; k++) out.push(i + 1);
+  const out: number[] = [], no = g.rules?.noGiftCards;
+  for (let i = 0; i < CARDS.length; i++) if (!no?.includes(i + 1)) for (let k = 0; k < (g.cards.remaining[i] ?? 0) && out.length < 128; k++) out.push(i + 1);
   return out;
 }
 function pickN<T>(xs: T[], n: number, rng: Rng): T[] {

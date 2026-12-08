@@ -172,7 +172,9 @@ type Source =
   | { kind: 'npc'; id: number }
   | { kind: 'object'; node: number }
   | { kind: 'land'; ref: number }
-  | { kind: 'facility'; ref: number };
+  | { kind: 'facility'; ref: number }
+  /** 盛世起航: a ship that roams the sea (MapRules.drifters) */
+  | { kind: 'drifter'; id: number };
 
 export class Tools {
   /** Shop stock of tools 1..8 by id - 1 (05 §2.1). */
@@ -199,10 +201,12 @@ export class Tools {
     // 地獄 (the user 2026-11-16, Game.hellRules): of each of tools 1-8 as many in the whole game as there are players —
     // the starting ones taken from them, used ones back in (a 4-player game: 4 遙控骰子, 4 路障 … in all)
     const hell = this.g.hellRules();
-    this.shopStock = TOOLS.slice(0, 8).map(t => (hell ? this.g.players.length : t.supply));
+    this.shopStock = TOOLS.slice(0, 8).map(t => (this.g.banned('tools', t.id) ? 0 : hell ? this.g.players.length : t.supply));
     this.snapshots = [null, null, null, null];
     for (const p of this.g.players) {
       for (const t of STARTING_TOOLS) this.receive(p, t);
+      // 自訂規則: a banned 機車 / 汽車 — on foot
+      if ((p.traffic & 3) && this.g.banned('tools', (p.traffic & 3) + 4)) p.traffic &= ~3;
       const v = p.traffic & 3;
       if (v === 1 || v === 2) this.shopStock[v + 3] = Math.max(0, this.shopStock[v + 3] - 1);
     }
@@ -214,7 +218,7 @@ export class Tools {
   /** Give a tool if under the cap of 9 and in stock for tools 1-8 (05 §2.1, fcn_00445a4d). */
   receive(p: Player, tool: number): boolean {
     const own = this.g.rules?.extraTools?.some(t => t.id === tool) ?? false;   // a map's own tool (歌舞伎町 17, 18)
-    if (tool < 1 || (tool > (this.g.world ? 16 : 13) && !own) || p.tools[tool - 1] >= MAX_HELD) return false;
+    if (tool < 1 || (tool > (this.g.world ? 16 : 13) && !own) || p.tools[tool - 1] >= MAX_HELD || this.g.banned('tools', tool)) return false;
     if (tool <= 8) {
       if (this.shopStock[tool - 1] <= 0) return false;
       this.shopStock[tool - 1] -= 1;
@@ -404,12 +408,15 @@ export class Tools {
       // All five with their icons Panel#11.10-14, those above the lab's level greyed (fcn_0044101d draws every
       // icon and darkens the boxes from the level on).
       const options: Option[] = this.labOptions().map((t, i) => ({
-        label: toolDef(t)!.name, value: i + 1, disabled: i >= top, detail: i >= top ? `需 ${i + 1} 級` : '5 天完成',
+        label: toolDef(t)!.name, value: i + 1, disabled: i >= top || this.g.banned('tools', t), detail: this.g.banned('tools', t) ? '本局沒有' : i >= top ? `需 ${i + 1} 級` : '5 天完成',
         icon: toolIcon(t), ...(isTycoonTool(t) ? { badge: '限定' } : {}),
       }));
       choice = Number(yield ask({ t: 'choose', p: p.id, title: '請選擇欲開發道具', text: `研究所 ${top} 級：可開發前 ${top} 種道具`, options, cancellable: true, layout: 'lab' }));
       if (!(choice >= 1 && choice <= top)) return;
     }
+    // 自訂規則: never a banned tool (a computer takes the best one left)
+    while (choice >= 1 && this.g.banned('tools', this.labToolId(choice))) choice -= 1;
+    if (choice < 1) return;
     f.labTool = choice;
     f.labDays = 5;
     yield { t: 'fx', kind: 'lab-order', p: p.id, data: { facility: f.id, tool: this.labToolId(choice) } };
@@ -576,7 +583,7 @@ export class Tools {
 
   /** Roadblock / mine / time bomb (05 §3.2-§3.4): an empty node on screen; the inventory drops, no stock return. */
   private *placeObject(p: Player, tool: number, param?: number): Flow<boolean> {
-    const node = param ?? Number(yield ask({ t: 'pick-node', p: p.id, title: `使用${TOOLS[tool - 1].name}`, nodes: this.roadNodes().filter(n => this.emptyNode(n)), cancellable: true, onScreen: true }));
+    const node = param ?? Number(yield ask({ t: 'pick-node', p: p.id, title: `使用${TOOLS[tool - 1].name}`, nodes: this.roadNodes(p).filter(n => this.emptyNode(n)), cancellable: true, onScreen: true }));
     if (!node || !this.g.node(node)) return false;
     this.g.objects.place(tool + 14, node);
     p.tools[tool - 1] -= 1;
@@ -617,7 +624,7 @@ export class Tools {
         if (g.players.some(q => q.node === param && g.rt!.isShielded(q.id))) return false;
       }
     }
-    const target = param ?? Number(yield ask({ t: 'pick-node', p: p.id, title: `使用${TOOLS[tool - 1].name}`, nodes: g.board.nodes.filter(n => n.adjacent.some(Boolean)).map(n => n.id), cancellable: true }));
+    const target = param ?? Number(yield ask({ t: 'pick-node', p: p.id, title: `使用${TOOLS[tool - 1].name}`, nodes: this.roadNodes(p), cancellable: true }));
     const at = this.position(target);
     if (!at) return false;
     this.consume(p, tool);
@@ -659,15 +666,17 @@ export class Tools {
     const g = this.g, PI = g.priceIndex;
     const hit = (x: number, y: number) => Math.abs(x - cx) <= half && Math.abs(y - cy) <= half;
     const lost: [number, number][] = []; // [owner, ref] of the lots it took down (即時制 tells each owner)
+    const zone = g.rules?.blastZone?.(g, p);   // 盛世起航: only the half p is on; no plots at sea
+    const plots = !zone || zone.plots;
     for (const l of g.board.lands) {
-      if (!hit(l.x, l.y)) continue;
+      if (!plots || !hit(l.x, l.y)) continue;
       if (l.owner && (nuke || l.level > 0)) lost.push([l.owner - 1, l.id + 2000]);
       if (l.owner) g.addHostility(l.owner - 1, p.id, nuke ? 30 * l.level * PI : 30 * PI);
       g.damageProperty(l.id + 2000, nuke ? 1 : 0);
     }
     const guests: Player[] = [];   // staying in a hotel it hit: hurt as on the road (the user 2026-11-24)
     for (const f of g.board.facilities) {
-      if (!hit(f.x, f.y)) continue;
+      if (!plots || !hit(f.x, f.y)) continue;
       if (g.remakeHotelBlast) for (const q of g.players) if (q.hotel && q.facility === f.id && q.whoPlays && g.here(q) && !guests.includes(q)) guests.push(q);
       if (f.owner && (nuke || f.level > 0)) lost.push([f.owner - 1, f.id + 4000]);
       if (f.owner) g.addHostility(f.owner - 1, p.id, nuke ? 30 * f.level * PI : 30 * PI);
@@ -677,7 +686,7 @@ export class Tools {
     for (const q of g.players) {
       if (!q.placed || q.vanish) continue;
       const n = g.node(q.node);
-      if (!hit(n.x, n.y)) continue;
+      if (!hit(n.x, n.y) || (zone && !zone.node(n))) continue;
       if (!q.whoPlays) {
         // A beggar's remains move to a distant random node (fcn_0040cc56).
         if (g.isOut(q)) { const to = g.randomFreeNode(n); q.node = to.id; yield { t: 'teleport', p: q.id, node: to.id }; }
@@ -692,12 +701,12 @@ export class Tools {
     }
     // NPCs 4..7 in range: _rich4_add_player_days_in_hospital(k, 0).
     g.places.npcs.forEach((c, i) => {
-      if (c && c.where === 0 && c.node && hit(g.node(c.node).x, g.node(c.node).y)) g.places.npcTo(g.npcBase + i, 'hospital');
+      if (c && c.where === 0 && c.node && hit(g.node(c.node).x, g.node(c.node).y) && (!zone || zone.node(g.node(c.node)))) g.places.npcTo(g.npcBase + i, 'hospital');
     });
     for (const o of g.objects.slots) {
       if (!o || !o.node || o.owner) continue;
       const n = g.node(o.node);
-      if (n && hit(n.x, n.y)) g.objects.removeAt(o.node);
+      if (n && hit(n.x, n.y) && (!zone || zone.node(n))) g.objects.removeAt(o.node);
     }
     yield { t: 'board' };
     if (g.rt && lost.length) yield { t: 'fx', kind: 'blast-lots', p: p.id, data: { lots: lost, nuke } };
@@ -706,7 +715,7 @@ export class Tools {
     for (const q of guests) if (!hurt.includes(q)) { q.hotel = 0; hurt.push(q); }
     for (const q of hurt) {
       g.addHostility(q.id, p.id, 90 * PI);
-      yield* g.sendTo(q, 'hospital', 3);
+      yield* g.sendTo(q, 'hospital', 3, nuke ? 'nuke' : 'missile');
     }
   }
 
@@ -780,13 +789,20 @@ export class Tools {
       // facilities on their building, people and NPCs on their figure, and any object lying on the road (gifts,
       // chests, gods, roadblocks, mines, bombs); an object carried by someone moves with its host, so the host is
       // what is tapped. Only what is on the screen counts.
-      const view = this.roadNodes();
+      // 盛世起航: only what is on the actor's half of the board, onto that half (the two lie over each other on paper);
+      // at sea no plots, and only onto a square out of the clouds
+      const view = this.roadNodes(p), zone = g.rules?.blastZone?.(g, p);
+      const here = (node: number) => !zone || (!!g.node(node) && zone.node(g.node(node)));
+      const seen = (node: number) => !zone || (!!g.node(node) && (zone.aim ?? zone.node)(g.node(node)));   // (nothing is picked up from under the clouds)
+      const plots = !zone || zone.plots;
       const sources: Source[] = [], spots: PickSpot[] = [];
-      for (const q of g.players) if (q.placed && q.whoPlays && !g.offRoad(q)) { sources.push({ kind: 'player', id: q.id }); spots.push({ at: 'actor', id: q.id, label: g.name(q.id) }); }
-      g.places.npcs.forEach((c, i) => { if (c && c.where === 0 && c.node) { sources.push({ kind: 'npc', id: g.npcBase + i }); spots.push({ at: 'actor', id: g.npcBase + i, label: ['小偷', '強盜', '流氓', '間諜'][i] }); } });
-      for (const o of g.objects.slots) if (o.type && o.node && !o.owner) { sources.push({ kind: 'object', node: o.node }); spots.push({ at: 'node', id: o.node, label: OBJECT_NAMES[o.type - 1] ?? '物品' }); }
-      for (const l of g.board.lands) { sources.push({ kind: 'land', ref: l.id + 2000 }); spots.push({ at: 'plot', id: l.id + 2000, label: l.name }); }
-      for (const f of g.board.facilities) { sources.push({ kind: 'facility', ref: f.id + 4000 }); spots.push({ at: 'plot', id: f.id + 4000, label: f.name }); }
+      // (協同作戰: not a teammate — Game.teammates, the user 2026-11-28 「隊友不整人」)
+      for (const q of g.players) if (q.placed && q.whoPlays && !g.offRoad(q) && !g.teammates(p, q) && here(q.node)) { sources.push({ kind: 'player', id: q.id }); spots.push({ at: 'actor', id: q.id, label: g.name(q.id) }); }
+      g.places.npcs.forEach((c, i) => { if (c && c.where === 0 && c.node && here(c.node)) { sources.push({ kind: 'npc', id: g.npcBase + i }); spots.push({ at: 'actor', id: g.npcBase + i, label: ['小偷', '強盜', '流氓', '間諜'][i] }); } });
+      for (const o of g.objects.slots) if (o.type && o.node && !o.owner && seen(o.node)) { sources.push({ kind: 'object', node: o.node }); spots.push({ at: 'node', id: o.node, label: OBJECT_NAMES[o.type - 1] ?? '物品' }); }
+      for (const d of g.rules?.drifters?.(g, p) ?? []) if (seen(d.node)) { sources.push({ kind: 'drifter', id: d.id }); spots.push({ at: 'node', id: d.node, label: d.label }); }
+      if (plots) for (const l of g.board.lands) { sources.push({ kind: 'land', ref: l.id + 2000 }); spots.push({ at: 'plot', id: l.id + 2000, label: l.name }); }
+      if (plots) for (const f of g.board.facilities) { sources.push({ kind: 'facility', ref: f.id + 4000 }); spots.push({ at: 'plot', id: f.id + 4000, label: f.name }); }
       const k = Number(yield ask({ t: 'pick-map', p: p.id, title: `使用${toolDef(tool)!.name}`, spots, cancellable: true, onScreen: true }));
       if (!(k >= 0 && k < sources.length)) return false;
       src = sources[k];
@@ -813,7 +829,8 @@ export class Tools {
         ? view.filter(n => { const r = g.node(n).ref; const l = r > 2000 && r < 4000 ? g.board.lands[r - 2001] : null; return !!l && !l.owner && !l.level; })
         : src.kind === 'facility'
           ? view.filter(n => { const r = g.node(n).ref; const f = r > 4000 && r < 6000 ? g.board.facilities[r - 4001] : null; return !!f && !f.owner && !f.level; })
-          : view.filter(n => this.emptyNode(n));
+          : src.kind === 'drifter' ? (id => view.filter(n => this.emptyNode(n) && !!g.rules?.drifterBerth?.(g, id, n)))(src.id)
+            : view.filter(n => this.emptyNode(n) && (src.kind !== 'player' || !zone?.berth || zone.berth(g.node(n), g.players[src.id])));
       dest = Number(yield ask({ t: 'pick-node', p: p.id, title: '傳送到', nodes: targets, cancellable: true, onScreen: true, plot: src.kind === 'land' || src.kind === 'facility' }));
       if (!dest || !g.node(dest)) return false;
     }
@@ -828,6 +845,9 @@ export class Tools {
       if (!to) return false;
       Object.assign(to, { owner: from.owner, level: from.level, type: from.type, expire: from.expire });
       Object.assign(from, { owner: 0, level: 0, type: 0, expire: 0, lastFee: 0 });
+    } else if (src.kind === 'drifter') {
+      if (!g.rules?.drifterBerth?.(g, src.id, dest)) return false;
+      g.rules.drifterMove?.(g, src.id, dest);
     } else if (src.kind === 'object') {
       const o = g.objects.at(src.node);
       if (!o) return false;
@@ -840,6 +860,7 @@ export class Tools {
       if (self) this.storeState(p);
       const way = this.arrival(dest, mover.dir);
       mover.node = dest; mover.lastNode = way.lastNode; mover.dir = way.dir;
+      if (src.kind === 'player') g.rules?.moved?.(g, g.players[src.id]);   // 盛世起航 at sea: the ship's course
       yield { t: 'teleport', p: src.id, node: dest };
       if (self) this.pending = 'land';
       else if (src.kind === 'player' && g.rules?.teleported) yield* g.rules.teleported(g, g.players[src.id]); // 歌舞伎町 (21 §4.1)
@@ -883,8 +904,9 @@ export class Tools {
   // ---------------------------------------------------------------- screen helpers
 
   /** Every road node of the board; for a human the screen limits the choice (`onScreen` picks, 05 §2.6). */
-  private roadNodes(): number[] {
-    return this.g.board.nodes.filter(n => n.adjacent.some(Boolean)).map(n => n.id);
+  private roadNodes(p?: Player): number[] {
+    const zone = p && this.g.rules?.blastZone?.(this.g, p);   // 盛世起航: the half p is on
+    return this.g.board.nodes.filter(n => n.adjacent.some(Boolean) && (!zone || (zone.aim ?? zone.node)(n))).map(n => n.id);
   }
 
   /** Road nodes inside the viewport around a player (05 §2.6, simplified to ±220 px around the player's node). */
@@ -1051,7 +1073,7 @@ export class Tools {
     const inHospital = g.locals().some(q => q.hospital) || g.places.npcs.some(c => c && c.where === 2);
     const prison = g.prisonNode()?.id, hospital = g.hospitalNode()?.id;
     for (const id of cands) if ((id === prison && inPrison) || (id === hospital && inHospital)) return id;
-    const pool = mine ? cands.filter(id => {
+    const pool = mine && g.rules?.blastZone?.(g, p)?.plots !== false ? cands.filter(id => {   // (盛世起航 at sea: no lots — any square behind)
       const r = g.node(id).ref;
       const owner = r > 2000 && r < 4000 ? g.board.lands[r - 2001].owner : r > 4000 && r < 6000 ? g.board.facilities[r - 4001].owner : 0;
       return owner !== 0 && owner !== me;
@@ -1176,7 +1198,7 @@ export class Tools {
   *shop(p: Player): Flow {
     const g = this.g, ref = g.node(p.node).ref;
     // 自建地圖's 道具店不營業
-    if (g.settings.mapRules?.noShop) { if (g.isHuman(p)) yield* g.say(p.id, '這張地圖的道具店不營業'); return; }
+    if (g.facOff('noShop')) { if (g.isHuman(p)) yield* g.say(p.id, '這一局的道具店不營業'); return; }
     const company = ref > 6000 && ref < 8000 ? g.board.companies[ref - 6001] : undefined;
     if (company && company.controller === p.id + 1) {
       // Owner's gift (05 §8.5): rand() & 1 → a random tool, else a random card.
@@ -1192,9 +1214,10 @@ export class Tools {
     }
     const turnover = { buy: 0, sell: 0 };
     g.world?.hooks.syncWanted(); // 大富豪模式: one 通緝卡 per city (17 §3.5)
-    if (g.isHuman(p)) yield* this.humanShop(p, turnover);
-    else if (g.smartTactics(p)) g.smart.shop(p, turnover); // the smarter computer at 困難 (core/smart-ai.ts)
-    else this.aiShop(p, turnover);
+    const only = g.rules?.shopOnly?.(g, p);   // 盛世起航 at sea: only what works at sea
+    if (g.isHuman(p)) yield* this.humanShop(p, turnover, only);
+    else if (g.smartTactics(p) && !only) g.smart.shop(p, turnover); // the smarter computer at 困難 (core/smart-ai.ts)
+    else this.aiShop(p, turnover, only);
     // Turnover (05 §8.6): purchases count price × 10, sales full price × count, on the shop's company record.
     if (company) { const sum = turnover.buy + turnover.sell; company.fundA += sum; company.fundB += sum; }
   }
@@ -1204,11 +1227,12 @@ export class Tools {
    * (17 §3.10; the user 2026-11-20: no always-stocked cards): the 通緝卡 first while its city's copy is in, then the
    * same 6–15 cells drawn from the nationwide pool, each bought once per visit.
    */
-  cardShelf(): number[] {
+  cardShelf(only?: readonly number[]): number[] {
     const g = this.g;
     // 大富翁城 (docs/rules/19 §3): the cards its rules leave out (飛行卡, 電車卡, 遣返卡, 召集卡 …) are not on its shelf.
     const always = g.world && (g.cards.wanted ?? 1) > 0 && !g.rules?.finaleDeny?.('cards', WANTED_CARD) ? [WANTED_CARD] : [];
     const copies = [...g.cards.remaining];
+    if (only) copies.forEach((_, i) => { if (!only.includes(i + 1)) copies[i] = 0; });
     if (g.world) for (const id of [WANTED_CARD, COPY_CARD]) if (id <= copies.length) copies[id - 1] = 0; // 複製卡: a gift only
     const n = g.rng.below(10) + 6, shelf: number[] = [];
     for (let i = 0; i < n; i++) {
@@ -1224,8 +1248,8 @@ export class Tools {
   }
 
   /** Tool shelf: tools 1..8 still in stock, one cell each (05 §8.3); 大富豪模式 all eight, never out (17 §3.10). */
-  toolShelf(): number[] {
-    return [1, 2, 3, 4, 5, 6, 7, 8].filter(t => this.g.world || this.shopStock[t - 1] > 0);
+  toolShelf(only?: readonly number[]): number[] {
+    return [1, 2, 3, 4, 5, 6, 7, 8].filter(t => (this.g.world || this.shopStock[t - 1] > 0) && (!only || only.includes(t)));
   }
 
   /** 大富豪模式 (17 §3.10): the shop is never out of a tool 1-8 — a bought one is not taken from the 10 copies. */
@@ -1242,11 +1266,11 @@ export class Tools {
   }
 
   /** _rich4_player_buy_tool: receive first, then pay (the UI already refused a full stack). */
-  buyTool(p: Player, tool: number): boolean {
+  buyTool(p: Player, tool: number, price = TOOLS[tool - 1].price): boolean {
     this.unlimited(tool);
     const ok = this.receive(p, tool);
-    p.points = (p.points - TOOLS[tool - 1].price) & 0xffff;
-    this.g.stats?.toolBought(p.id, tool, TOOLS[tool - 1].price);
+    p.points = (p.points - price) & 0xffff;
+    this.g.stats?.toolBought(p.id, tool, price);
     return ok;
   }
 
@@ -1279,9 +1303,9 @@ export class Tools {
    * A purchase greys out its shelf cell (cells are bought once per visit); a refused purchase (points, a full hand
    * or a full stack of 9) changes nothing and asks again, as the original only has the shopkeeper complain.
    */
-  private *humanShop(p: Player, turnover: { buy: number; sell: number }): Flow {
+  private *humanShop(p: Player, turnover: { buy: number; sell: number }, only?: { cards: readonly number[]; tools: readonly number[]; prices?: Readonly<Record<number, number>> }): Flow {
     const g = this.g;
-    const cards = this.cardShelf(), tools = this.toolShelf();
+    const cards = this.cardShelf(only?.cards), tools = this.toolShelf(only?.tools);
     for (;;) {
       const a = (yield ask({ t: 'shop', p: p.id, cards: [...cards], tools: [...tools], points: p.points })) as unknown as ShopAnswer;
       if (!a || typeof a !== 'object') break;
@@ -1317,9 +1341,11 @@ export class Tools {
   }
 
   /** Computer's shopping (05 §10.2), no random numbers. Bug #1 fixed: cards are judged by their id. */
-  private aiShop(p: Player, turnover: { buy: number; sell: number }) {
+  private aiShop(p: Player, turnover: { buy: number; sell: number }, only?: { cards: readonly number[]; tools: readonly number[]; prices?: Readonly<Record<number, number>> }) {
     const g = this.g, A = this.temper(p);
-    const hated = (f7: number) => f7 - A === 2;
+    // (a shop that sells only some things — 盛世起航 at sea: those are what is of use there, so nothing of them is sold off as hated and nothing else bought)
+    const hated = (f7: number) => !only && f7 - A === 2;
+    const sells = (kind: 'cards' | 'tools', id: number) => !only || only[kind].includes(id);
     const sellCard = (slot: number) => { turnover.sell += cardPrice(p.cards[slot]); this.sellCard(p, slot); };
     const sellTool = (t: number, n: number) => { n = Math.min(n, p.tools[t - 1]); if (n > 0 && !this.unsellable(t)) { turnover.sell += TOOLS[t - 1].price * n; this.sellTool(p, t, n); } };
     // 1. Hated cards.
@@ -1327,7 +1353,7 @@ export class Tools {
     // 2. Hated tools.
     for (const t of TOOLS) if (hated(t.aggression)) sellTool(t.id, p.tools[t.id - 1]);
     // 3. Short of points: the cheapest card, extra tools, spare copies of the ridden vehicle.
-    if (p.points < 100) {
+    if (p.points < 100 && !only) {
       let cheapest = -1, low = 10000;
       p.cards.forEach((id, i) => { if (cardPrice(id) < low) { low = cardPrice(id); cheapest = i; } });
       if (cheapest >= 0) sellCard(cheapest);
@@ -1351,7 +1377,7 @@ export class Tools {
       const [, price, f7] = CARD_INFO[i] ?? ['', 0, 0];
       if (shelf) n = shelf.has(i + 1) ? 1 : 0;
       else if (REMAKE_AI_ONE_CARD.on) n = Math.min(n, 1);
-      if (price <= bc && !hated(f7)) for (let k = 0; k < n; k++) cands.push(i + 1);
+      if (price <= bc && !hated(f7) && sells('cards', i + 1)) for (let k = 0; k < n; k++) cands.push(i + 1);
     });
     cands.sort((a, b) => cardPrice(b) - cardPrice(a));
     for (const id of cands) {
@@ -1368,15 +1394,15 @@ export class Tools {
     // 6. Vehicles (strictly cheaper than the budget).
     for (const [t, ride] of [[5, 1], [6, 2]] as const) {
       const price = TOOLS[t - 1].price;
-      if (p.traffic !== ride && p.tools[t - 1] === 0 && price < bt && (g.world || this.shopStock[t - 1] > 0)) {
+      if (sells('tools', t) && p.traffic !== ride && p.tools[t - 1] === 0 && price < bt && (g.world || this.shopStock[t - 1] > 0)) {
         this.buyTool(p, t); bt -= price; turnover.buy += price * 10;
       }
     }
     // 7. One each of 8, 2, 7, 1, 4, 3.
     for (const t of AI_SHOP_ORDER) {
-      const d = TOOLS[t - 1];
-      if (p.tools[t - 1] < MAX_HELD && !hated(d.aggression) && d.price <= bt && (g.world || this.shopStock[t - 1] > 0)) {
-        this.buyTool(p, t); bt -= d.price; turnover.buy += d.price * 10;
+      const d = TOOLS[t - 1], price = only?.prices?.[t] ?? d.price;   // (盛世起航 at sea: the 飛彈 costs 200)
+      if (sells('tools', t) && p.tools[t - 1] < MAX_HELD && !hated(d.aggression) && price <= bt && (g.world || this.shopStock[t - 1] > 0)) {
+        this.buyTool(p, t, price); bt -= price; turnover.buy += price * 10;
       }
     }
   }

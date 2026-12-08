@@ -128,13 +128,30 @@ export class Objects {
     return t ? OBJECT_NAMES[t - 1] : '';
   }
 
+  /**
+   * A map with a drop zone (盛世起航: only 南京城's half of the board): the starting objects were drawn in `init`, before
+   * the map's rules existed — whichever fell outside the zone is drawn again inside it. (No other map has a zone: their
+   * draws stay as they were.)
+   */
+  rezone(): void {
+    const rules = this.g.rules;
+    if (!rules?.dropZone) return;
+    for (const o of this.slots) {
+      if (!o.node || o.owner || rules.dropZone(this.g.node(o.node))) continue;
+      const n = this.g.randomFreeNode(undefined, o.type), exit = n.adjacent.find(Boolean), to = exit ? this.g.node(exit) : n;
+      Object.assign(o, { node: n.id, dir: direction(to.x - n.x, to.y - n.y) });
+    }
+  }
+
   // ---------------------------------------------------------------- placing and removing
 
   /** _rich4_place_object: first free slot of the type; facing = towards the node's first exit. Returns the slot id or 0. */
-  private put(type: number, node: number): number {
-    if (this.g.rules?.godAllowed && !this.g.rules.godAllowed(type)) return 0; // 大富翁城 (docs/rules/19 §5.6)
+  private put(type: number, node: number, tool = false): number {
+    // 大富翁城 (docs/rules/19 §5.6); a tool laid by a player is no drop of the map's (盛世起航 at sea: nothing drops, mines are laid)
+    if (!tool && this.g.rules?.godAllowed && !this.g.rules.godAllowed(type)) return 0;
     const sw = this.g.settings.mapRules; // 自建地圖's own rules
     if ((sw?.noGods && GODS.has(type)) || (sw?.noChests && (type === OBJ.Gift || type === OBJ.Chest))) return 0;
+    if (this.g.banned('objs', type)) return 0;   // 自訂規則
     const i = this.slots.findIndex(o => o.type === type && o.node === 0 && o.owner === 0);
     if (i < 0) return 0;
     const o = this.slots[i], n = this.g.node(node), exit = n.adjacent.find(Boolean);
@@ -146,7 +163,7 @@ export class Objects {
   /** Place a roadblock, mine or time bomb from a tool (05 §4). Returns false when no slot is free. */
   place(type: number, node: number): boolean {
     if (!node || this.at(node)) return false;
-    return this.put(type, node) !== 0;
+    return this.put(type, node, true) !== 0;
   }
 
   /**
@@ -240,6 +257,7 @@ export class Objects {
     if (!o || p.id >= this.g.npcBase || !p.whoPlays) return;
     const rules = this.g.rules;
     if (rules?.godAllowed && !rules.godAllowed(o.type)) return; // 大富翁城 (docs/rules/19 §5.6)
+    if (this.g.banned('objs', o.type)) return;   // 自訂規則
     if (p.god) yield* this.detachGod(p);
     const type = o.type;
     Object.assign(o, { node: 0, owner: p.id + 1, life: rules?.godDays?.(type) ?? (type === OBJ.Death ? DEATH_DAYS : GOD_DAYS) });
@@ -493,11 +511,11 @@ export class Objects {
         this.remove(p.bomb);
         p.bomb = 0;
         const n = g.node(node);
-        if (n.ref) g.damageProperty(n.ref, 0);
+        if (n.ref && g.rules?.blastZone?.(g, p)?.plots !== false) g.damageProperty(n.ref, 0);   // (盛世起航 at sea: no plots)
         g.tools.destroyVehicle(p);
         yield { t: 'fx', kind: 'bomb-explode', p: p.id, node };
         yield { t: 'board' };
-        yield* g.sendTo(p, 'hospital', 5);
+        yield* g.sendTo(p, 'hospital', 5, 'bomb');
         return 0;
       }
       const other = g.occupants(node).find(q => q.id !== p.id);
@@ -561,7 +579,7 @@ export class Objects {
         g.tools.destroyVehicle(p);
         yield { t: 'fx', kind: 'mine', p: p.id, node };
         yield { t: 'board' };
-        yield* g.sendTo(p, 'hospital', 3);
+        yield* g.sendTo(p, 'hospital', 3, 'mine');
         return 0;
       case OBJ.TimeBomb:
         if (p.bomb) return 0;

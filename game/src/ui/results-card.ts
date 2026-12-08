@@ -143,7 +143,7 @@ export async function drawResultsCard(r: GameResults, o: CardOptions): Promise<H
   if (r.players.some(p => p.winner)) crown(c, 250, hy - 118, 120);
   drawFace(c, faces.get(win.character) ?? null, win.character, 250, hy, 112, !win.winner);
   const name = playerName(win);
-  text(c, win.winner ? `${name}獲勝！` : '遊戲結束', 400, hy - 50, 72, '#ffe14a', 'left', true, 600);
+  text(c, r.coop ? (r.coop.side === 'human' ? '玩家聯手獲勝！' : '電腦聯手獲勝！') : win.winner ? `${name}獲勝！` : '遊戲結束', 400, hy - 50, 72, '#ffe14a', 'left', true, 600); // (協同作戰: the side)
   const dx = drawIcon('days', 400, hy + 8, 44) ? 452 : 404;
   text(c, `${o.mapName}・${r.days} 天・${format(r.date)}`, dx, hy + 30, 34, '#fff', 'left', true, 620 - (dx - 404));
   if (win.titles.length) text(c, win.titles[win.titles.length - 1], 404, hy + 82, 32, '#ffd27a', 'left', true, 600);

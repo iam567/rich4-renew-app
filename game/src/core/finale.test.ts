@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { parseBoard, type Board, type Facility, type RawMap } from './board';
-import { BUILD_COST, CAPS, CasinoRules, ClassicCasino, DENY, HALL_NAMES, HALLS, hallWorth, isHall, NO_GODS_HERE, PLOT_PRICE, SLOT_TOP, UPGRADE_COST } from './casino-rules';
+import { parseBoard, type Board, type RawMap } from './board';
+import { BUILD_COST, CAPS, CasinoRules, ClassicCasino, DENY, EV_HILO, EV_ROULETTE, EV_SICBO, EV_SLOT, HALLS, isHall, PLOT_PRICE, SLOT_TOP, UPGRADE_COST } from './casino-rules';
 import { pack } from './date';
 import type { Flow } from './flow';
 import { FINALE_MAP, setFinaleBoard } from './finale';
@@ -178,16 +178,19 @@ describe.skipIf(!haveFinale)('大富翁城 as a normal map (19 §9)', () => {
     fundIndex: 1, traffic: 1, landLimitIndex: 0, daysLimitIndex: 3, victoryIndex: 0, startDate: pack(2026, 10, 16), seed,
   });
 
-  it('builds a small map: 44 squares, 10 plots, one of each special square, no lots or companies', () => {
+  it('builds the redone city (19 §15): 41 squares, 14 plots, 5 拉霸機, 2 骰寶, 3 輪盤, 3 比大小, nothing else', () => {
     const b = finaleBoard();
-    expect(b.nodes.length).toBe(44);
+    expect(b.nodes.length).toBe(41);
     expect(b.lands.length).toBe(0);
     expect(b.companies.length).toBe(0);
-    expect(b.facilities.length).toBe(10);
-    for (const e of [2, 3, 4, 5, 10, 11, 14, 15]) expect(b.nodes.filter(n => n.event === e).length, `event ${e}`).toBe(1);
-    expect(b.nodes.filter(n => n.event === 12 || n.event === 13).length).toBe(0);
-    const bank = b.nodes.find(n => n.event === 14)!;
-    expect(bank.adjacent.filter(Boolean).length).toBeGreaterThanOrEqual(3);
+    expect(b.facilities.length).toBe(14);
+    const at = (ev: number) => b.nodes.filter(n => n.event === ev).map(n => n.id);
+    expect(at(EV_SLOT)).toEqual([1, 10, 23, 26, 39]);
+    expect(at(EV_SICBO)).toEqual([14, 22]);
+    expect(at(EV_ROULETTE)).toEqual([11, 30, 33]);
+    expect(at(EV_HILO)).toEqual([17, 29, 34]);
+    for (const e of [2, 3, 4, 5, 10, 11, 12, 13, 14, 15]) expect(b.nodes.filter(n => n.event === e).length, `event ${e}`).toBe(0);
+    expect(b.nodes.filter(n => n.event === 0 && !n.ref).length).toBe(0);
   });
 
   for (const n of [2, 4]) {
@@ -210,61 +213,127 @@ describe.skipIf(!haveFinale)('大富翁城 as a normal map (19 §9)', () => {
       const r = g.rules as ClassicCasino;
       expect(r.blind()).toBe(1);
       expect([1, 2, 3, 4, 5].map(l => r.cap(l))).toEqual(CAPS.slice(1));
-      expect(r.minStake(5)).toBe(1000);
-      expect((r as unknown as { landSquare?: unknown }).landSquare).toBeUndefined();
+      expect([1, 2, 3, 4, 5].map(l => r.minStake(l))).toEqual(CAPS.slice(1).map(c => c / 10));
+      expect(r.bankerAway()).toBe(null);
+      // no tools or cards on this map (19 §15)
+      for (const p of g.players) { expect(p.cards).toEqual([]); expect(p.tools.some(Boolean)).toBe(false); }
     });
   }
 
-  it('the classic map 105 pays the coupon squares in points, the road costs nothing, whatever day it is', () => {
-    const g = new Game(classic(2, 5), finaleBoard());
-    const p = g.players[1]; Object.assign(p, { whoPlays: 2, cash: 50_000, bank: 0, points: 0 });
-    g.daysElapsed = 200;
-    const land = (node: number) => { p.node = node; return drain((g as unknown as { land(p: unknown): Flow<unknown> }).land(p)); };
-    const road = g.board.nodes.find(n => n.event === 0 && !n.ref)!, c50 = g.board.nodes.find(n => n.event === 10)!;
-    land(road.id);
-    expect(p.cash).toBe(50_000);
-    land(c50.id);
-    expect(p.points).toBe(50);
-    expect(p.cash).toBe(50_000);
+  it('骰寶 and 拉霸機 squares (19 §15): the cash at stake, losses into everyone\'s deposit, big prizes out of the deposits', () => {
+    const g = new Game(classic(3, 5), finaleBoard());
+    const [a, b, c] = g.players, r = g.rules as ClassicCasino;
+    for (const p of g.players) Object.assign(p, { whoPlays: 1, cash: 100_000, bank: 30_000 });
+    const land = (p: typeof a, ev: number, answer: (s: Step) => Answer) => { p.node = g.board.nodes.find(n => n.event === ev)!.id; return play(g, (g as unknown as { land(p: unknown): Flow }).land(p), () => false, answer); };
+    // 骰寶: one throw against the house; a loss goes into the three deposits evenly
+    for (let i = 0; i < 12; i++) {
+      g.daysElapsed = i;
+      const before = [a.cash, a.bank, b.bank, c.bank];
+      const steps = land(a, EV_SICBO, () => ({ bet: 'big', stake: 1000 }) as unknown as Answer);
+      const res = steps.find(s => s.t === 'fx' && s.kind === 'csicbo-result') as unknown as { data: { win: boolean; got: number } };
+      if (res.data.win) expect(a.cash).toBe(before[0] + 1000);
+      else { expect(a.cash).toBe(before[0] - 1000); expect(a.bank + b.bank + c.bank).toBe(before[1] + before[2] + before[3] + 1000); }
+    }
+    // 拉霸機: the console — two games by hand, then 自動 10: back to the map, two games now and two at every turn
+    // (anyone's); landing again offers 繼續自動 / 停止拉霸; it stops by itself when the ten are done
+    const cash0 = b.cash;
+    let hand = 0;
+    land(b, EV_SLOT, s => {
+      if (s.t !== ('casino-slot' as never)) return undefined as unknown as Answer;
+      return (hand++ < 2 ? { spin: 1000 } : { stake: 1000, auto: 10 }) as unknown as Answer;
+    });
+    expect(hand).toBe(3);
+    expect(r.slots[b.id]).toMatchObject({ stake: 1000, left: 8, spins: 2 });
+    expect(r.spun[b.id]).toBe(4);
+    expect(b.cash).not.toBe(cash0);
+    land(b, EV_SLOT, s => (s.t === ('casino-slot' as never) ? 'keep' : undefined) as unknown as Answer);
+    expect(r.slots[b.id]).toMatchObject({ left: 8 });
+    drain(r.turnHold(g, a));
+    expect(r.slots[b.id]).toMatchObject({ left: 6, spins: 4 });
+    for (let k = 0; k < 3; k++) drain(r.turnHold(g, c));
+    expect(r.slots[b.id]).toBeUndefined();
+    // 停止拉霸 on the square, then 離開
+    land(b, EV_SLOT, s => (s.t === ('casino-slot' as never) ? { stake: 1000, auto: 30 } : undefined) as unknown as Answer);
+    expect(r.slots[b.id]).toMatchObject({ left: 28 });
+    let n = 0;
+    land(b, EV_SLOT, s => (s.t === ('casino-slot' as never) ? (n++ === 0 ? 'stop' : 'leave') : undefined) as unknown as Answer);
+    expect(r.slots[b.id]).toBeUndefined();
+    // a win comes out of every deposit evenly; one that runs out leaves the rest to the others
+    Object.assign(a, { bank: 10_000 }); Object.assign(b, { bank: 30_000 }); Object.assign(c, { bank: 1_000, cash: 5_000 });
+    const cash = c.cash;
+    expect(drain(r.payBig(g, c, 9_000, 'test')).length).toBe(1);
+    expect([a.bank, b.bank, c.bank, c.cash]).toEqual([6_000, 26_000, 0, cash + 9_000]);
+    // never more than the pool
+    drain(r.payBig(g, c, 1_000_000, 'test'));
+    expect([a.bank, b.bank, r.pool(g)]).toEqual([0, 0, 0]);
+    // 輪盤 and 比大小 squares: a win out of the pool, a loss into it
+    Object.assign(a, { bank: 50_000, cash: 100_000 }); Object.assign(b, { bank: 50_000 }); Object.assign(c, { bank: 50_000 });
+    for (let i = 0; i < 6; i++) {
+      g.daysElapsed = 100 + i;
+      const total = () => g.players.reduce((t, q) => t + q.cash + q.bank, 0), t0 = total();
+      land(a, EV_ROULETTE, () => ({ bet: { kind: 'red' }, stake: 1000 }) as unknown as Answer);
+      expect(total()).toBe(t0);   // money only moves between the players
+      land(a, EV_HILO, s => ((s as unknown as { step: number }).step === 0 ? { stake: 1000, guess: 'high' } : 'stop') as unknown as Answer);
+      expect(total()).toBe(t0);
+    }
+    // out of the game: the deposit left goes to the others evenly
+    Object.assign(a, { bank: 9_000, placed: true }); const bb = b.bank, cb = c.bank;
+    drain(g.bankrupt(a));
+    expect([a.bank, b.bank - bb, c.bank - cb]).toEqual([0, 4_500, 4_500]);
   });
 
-  it('builds a hall for 10,000 and raises it for a token 1,000 a level (× the price index); worth counts what was paid', () => {
+  it('plot, hall and levels are free (the user 2026-11-27); a computer takes them with any chips', () => {
     const g = new Game(classic(2, 7), finaleBoard());
     const f = g.board.facilities[0], p = g.players[1];
-    Object.assign(p, { whoPlays: 2, cash: 500_000, bank: 0, node: f.id });
-    Object.assign(f, { owner: p.id + 1, level: 0, type: 0 });
+    Object.assign(p, { whoPlays: 2, cash: 500, bank: 0, node: f.id });
+    Object.assign(f, { owner: 0, level: 0, type: 0 });
     g.priceIndex = 2;
     const step = () => drain(g.rules!.landOnFacility!(g, p, f) as Flow<unknown>);
     step();
-    expect(f.level).toBe(1);
-    expect(p.cash).toBe(500_000 - BUILD_COST * 2);
-    for (let lv = 2; lv <= 5; lv++) { const c0 = p.cash; step(); expect(f.level).toBe(lv); expect(c0 - p.cash).toBe(UPGRADE_COST * 2); }
-    expect(hallWorth(f)).toBe(PLOT_PRICE + BUILD_COST + 4 * UPGRADE_COST);
-    const before = g.wealth(p);
-    f.owner = 0;
-    expect(before - g.wealth(p)).toBe(PLOT_PRICE + BUILD_COST + 4 * UPGRADE_COST);
+    expect(f.owner).toBe(p.id + 1);
+    for (let lv = 1; lv <= 5; lv++) { step(); expect(f.level).toBe(lv); }
+    expect(p.cash).toBe(500);
     expect(f.fees[0]).toBe(UPGRADE_COST);
   });
 
-  it('plays in chips only (the user 2026-11-03): no deposit, ATM, loan or bank settlement; out below one chip', () => {
+  it('a bankrupt player\'s halls stay built and ownerless, nothing auctioned; the next to land buys one with its hall (the user 2026-11-26)', () => {
+    const g = new Game(classic(3, 9), finaleBoard());
+    const [a, b] = g.players;
+    for (const p of g.players) { p.whoPlays = 2; p.placed = true; p.human = false; }
+    Object.assign(b, { human: true, whoPlays: 1 });   // (a human still in: the game goes on)
+    g.board.facilities.slice(0, 5).forEach((f, i) => Object.assign(f, { owner: a.id + 1, level: 3, type: 5 + i }));
+    Object.assign(a, { cash: 100, bank: 3_000 });
+    const steps = drain(g.transfer(a.id, b.id, 5_000, 1, 'test'));
+    expect(a.bankrupt).toBe(true);
+    expect(g.board.facilities.slice(0, 5).every(f => f.owner === 0 && f.level === 3)).toBe(true);
+    // b lands on one and buys it, the hall with it
+    const f = g.board.facilities[0];
+    b.cash = 1_000_000;
+    play(g, g.rules!.landOnFacility!(g, b, f) as unknown as Flow, () => false, (s: Step) => (s.t === 'yesno' ? true : undefined) as unknown as Answer);
+    expect([f.owner, f.level]).toEqual([b.id + 1, 3]);
+    expect(steps.some(s => s.t === 'fx' && String(s.kind).includes('auction'))).toBe(false);
+  });
+
+  it('plays in chips with a locked deposit (19 §15): no ATM, loan or bank settlement; out when the cash is gone', () => {
     const g = new Game(classic(3, 9), finaleBoard());
     expect(g.rules!.chipsOnly).toBe(true);
     expect(g.rules!.noLoans).toBe(true);
-    for (const p of g.players) { expect(p.bank).toBe(0); expect(p.cash).toBe(g.fund); }
+    expect(g.rules!.keepDeposit).toBe(true);
+    for (const p of g.players) expect(p.cash + p.bank).toBe(g.fund);
     const [a, b] = g.players;
     for (const p of g.players) p.whoPlays = 2;
-    g.gain(a, 5000, 0);   // a deposit anywhere else
-    expect([a.cash, a.bank]).toEqual([g.fund + 5000, 0]);
-    // The bank square does nothing; a deposit from an old save is folded in at the next turn.
-    Object.assign(b, { bank: 30_000, loan: 10_000, node: g.board.nodes.find(n => n.event === 14)!.id });
-    drain((g as unknown as { land(p: unknown): Flow<unknown> }).land(b));
-    expect(b.bank).toBe(30_000);
+    // the deposit stays where it is at the next turn (not folded into the chips)
+    const bank = b.bank;
     drain(g.turnStart(b));
-    expect([b.cash, b.bank, b.loan]).toEqual([g.fund + 20_000, 0, 0]);
-    // Below one chip: out after that turn (an all-computer game then ends: no human left).
-    a.cash = 99;
+    expect(b.bank).toBe(bank);
+    // a payment beyond the cash: the cash only — the deposit is never touched (the user 2026-11-26 「存款是不能動的」) — then out
+    Object.assign(a, { cash: 1_000, bank: 2_000 });
+    const got = b.cash;
+    drain(g.transfer(a.id, b.id, 2_500, 1, 'test'));
+    expect([a.cash, b.cash - got]).toEqual([0, 1_000]);
+    // no cash left: out after that turn, the deposit stays in the pool (an all-computer game then ends: no human left)
     play(g, g.run(), () => a.bankrupt);
-    expect([a.bankrupt, b.bankrupt, g.daysElapsed]).toEqual([true, false, 0]);
+    expect(a.bankrupt).toBe(true);
     // No bank settlement at a month's end.
     const h = new Game(classic(2, 11), finaleBoard());
     const steps = play(h, h.run(), () => h.monthsElapsed > 0);
@@ -297,6 +366,56 @@ describe.skipIf(!haveFinale)('大富翁城 cards and tools (19 §3.6)', () => {
   const spot = (ref: number) => (s: Step) => { const q = s as unknown as { t: string; spots?: { id: number }[] }; return (q.t === 'pick-map' ? q.spots!.findIndex(x => x.id === ref) : undefined) as Answer; };
   const hall = (g: Game, i: number, owner: number, level: number, type = 5) => Object.assign(g.board.facilities[i], { owner: owner + 1, level, type, tmpState: 0 });
 
+  it('真人對真人 (the user 2026-11-26): a human banker opens the table, plays the house at 21點, may concede at 德州; off for an older room', () => {
+    const asked = (type: number, answer: (q: Record<string, unknown>) => Answer, level?: string) => {
+      const g = setup(21), [a, b] = g.players;
+      a.human = true; b.human = true; a.whoPlays = 1; b.whoPlays = 1; g.settings.level = level;
+      const f = hall(g, 0, a.id, 3, type);
+      b.node = g.board.nodes.find(n => n.ref === f.id + 4000)!.id;
+      const asks: Record<string, unknown>[] = [];
+      const { steps } = drive(g.rules!.landOnFacility!(g, b, f), s => { const q = s as unknown as Record<string, unknown>; asks.push(q); return answer(q); });
+      const res = steps.find(s => s.t === 'fx' && s.kind === 'casino-result') as unknown as { data: { result: C.CasinoResult; net: number } };
+      return { asks: asks.filter(q => q.t === 'casino'), res: res.data, a, b };
+    };
+    const bet = (q: Record<string, unknown>) => (q.phase === 'choose' ? { game: q.game, stake: 3000, bet: q.game === 'roulette' ? { kind: 'red' } : q.game === 'sicbo' ? 'big' : q.game === 'baccarat' ? 'player' : undefined } : undefined) as Answer;
+    // 百家樂: the guest bets, the banker opens
+    const r = asked(7, bet);
+    expect(r.asks.map(q => [q.phase, q.p])).toEqual([['choose', r.b.id], ['open', r.a.id]]);
+    expect(r.asks[1]).toMatchObject({ guest: r.b.id, stake: 3000, game: 'baccarat' });
+    // an older phone in the room: the house plays itself, no banker question
+    expect(asked(7, bet, '1.3.0').asks.map(q => q.phase)).toEqual(['choose']);
+    // 牛牛 (19 §15): the guest's ×bet on four cards, then the human banker's double
+    const nn = asked(5, q => (q.phase === 'choose' ? bet(q) : q.side === 'guest' ? 2 : 'double') as Answer);
+    expect(nn.asks.map(q => [q.phase, q.side ?? '', q.p])).toEqual([['choose', '', nn.b.id], ['niuniu', 'guest', nn.b.id], ['niuniu', 'banker', nn.a.id]]);
+    const nr = nn.res.result as C.NiuniuResult;
+    expect([nr.game, nr.bet, nr.double]).toEqual(['niuniu', 2, true]);
+    expect(Math.abs(nr.net)).toBe(3000 * 2 * 2 * nr.mult);
+    // 21點: the guest stands, the banker stands at once → the house keeps its two cards
+    for (let tries = 0; tries < 30; tries++) {
+      const bj = asked(6, q => (q.phase === 'choose' ? bet(q) : 'stand') as Answer);
+      if (bj.asks.length < 3) continue; // a natural ends the hand at once
+      const dq = bj.asks.find(q => q.phase === 'bj-dealer')!;
+      expect(dq.p).toBe(bj.a.id);
+      const res = bj.res.result as C.BlackjackResult;
+      expect(res.dealer).toEqual(dq.dealer);
+      break;
+    }
+    // 德州: the guest calls, the banker concedes → the guest wins the ante only, the board stays at the flop
+    const he = asked(8, q => (q.phase === 'choose' ? bet(q) : q.phase === 'holdem' ? 'call' : 'fold') as Answer);
+    expect(he.asks.map(q => q.phase)).toEqual(['choose', 'holdem', 'he-banker']);
+    expect((he.res.result as C.HoldemResult).bankerFold).toBe(true);
+    expect(he.res.net).toBe(3000);
+    expect((he.res.result as C.HoldemResult).board).toHaveLength(3);
+    // 炸金花 (19 §15): the visitor's moves and the human banker's, three hands, the sum paid
+    const z = asked(9, q => (q.phase === 'choose' ? bet(q) : 'show') as Answer);
+    const res = z.res.result as C.ZjhResult;
+    expect(res.game).toBe('zjh');
+    expect(res.hands.length).toBe(3);
+    expect(z.asks.filter(q => q.phase === 'zjh' && q.side === 'banker').every(q => q.p === z.a.id)).toBe(true);
+    expect(z.asks.filter(q => q.phase === 'zjh' && q.side === 'guest').every(q => q.p === z.b.id)).toBe(true);
+    expect(res.net).toBe(res.hands.reduce((t, h) => t + h.net, 0));
+  });
+
   it('購地卡 buys the hall at what was paid for it; 怪獸卡 empties a hall; 惡魔卡 takes every hall of one owner down a level', () => {
     const g = setup(), [a, b, c] = g.players;
     const f0 = hall(g, 0, b.id, 3, 8), f1 = hall(g, 1, b.id, 1, 6), f2 = hall(g, 2, b.id, 5, 9), f3 = hall(g, 3, c.id, 4, 5);
@@ -311,8 +430,8 @@ describe.skipIf(!haveFinale)('大富翁城 cards and tools (19 §3.6)', () => {
     expect([f3.owner, f3.level]).toEqual([c.id + 1, 0]);
   });
 
-  it('查稅卡 only on hall owners; 漲價卡 only on one\'s own hall, its 門票 ×2', () => {
-    const g = setup(), [a, b, c] = g.players;
+  it('查稅卡 only on hall owners; 漲價卡 only on one\'s own hall, its 水錢 ×2', () => {
+    const g = setup(), [a, b] = g.players;
     g.players.forEach((p, i) => Object.assign(p, { placed: true, node: g.board.nodes[3 + i].id }));
     const f = hall(g, 0, b.id, 3);
     let offered: number[] = [];
@@ -323,49 +442,53 @@ describe.skipIf(!haveFinale)('大富翁城 cards and tools (19 §3.6)', () => {
     play(g, b, 27, s => { const q = s as unknown as { t: string; spots?: { id: number }[] }; refs = q.spots?.map(x => x.id) ?? []; return 0 as Answer; });
     expect(refs).toEqual([f.id + 4000]);
     expect(f.tmpState).toBe(0x50);
-    // The same square and day: the 門票 doubled.
-    const fee = () => { Object.assign(c, { cash: 500_000, node: g.board.nodes[5].id }); return (drive(g.rules!.landOnFacility!(g, c, f)).steps.find(s => s.t === 'fx' && s.kind === 'casino-fee') as unknown as { data: { fee: number } }).data.fee; };
-    const up = fee(); f.tmpState = 0; const plain = fee();
-    expect(up).toBe(plain * 2);
+    // A win while it lasts: the 水錢 doubled (no 門票 any more, the user 2026-11-26)
+    const r = g.rules as unknown as { water(net: number, f?: unknown): number };
+    expect(r.water(10_000, f)).toBe(4_000);
+    f.tmpState = 0;
+    expect(r.water(10_000, f)).toBe(2_000);
+    expect(r.water(10_000)).toBe(2_000);
   });
 
-  it('免費卡: no 門票 and one free bet of the minimum, its loss not paid; 嫁禍卡 passes on the 門票 only', () => {
-    const g = setup(9), [a, b, c] = g.players;
+  it('免費卡: one free bet of the minimum, its loss not paid; no 門票 to pass on (嫁禍卡 not asked); a win pays the 水錢', () => {
+    const g = setup(9), [a, b] = g.players;
     const f = hall(g, 0, a.id, 5, 9);
-    let freeLoss = 0, frees = 0;
+    let freeLoss = 0;
     for (let i = 0; i < 40 && freeLoss === 0; i++) {
       Object.assign(b, { cash: 500_000, node: g.board.nodes[i % g.board.nodes.length].id, cards: [20] });
       g.daysElapsed = i;
       const { steps } = drive(g.rules!.landOnFacility!(g, b, f));
-      const fee = steps.find(s => s.t === 'fx' && s.kind === 'casino-fee') as unknown as { data: { fee: number; free: boolean } };
+      expect(steps.some(s => s.t === 'fx' && s.kind === 'casino-fee')).toBe(false);
       const res = steps.find(s => s.t === 'fx' && s.kind === 'casino-result') as unknown as { data: { stake: number; raw: number; net: number } };
-      expect(fee.data).toMatchObject({ fee: 0, free: true });
       expect(b.cards).toEqual([]);
-      expect(res.data.stake).toBe(1000);
-      frees++;
+      expect(res.data.stake).toBe(8000);   // a Lv5 hall's minimum (a tenth of the cap)
       if (res.data.raw < 0) { expect(res.data.net).toBe(0); expect(b.cash).toBe(500_000); freeLoss++; }
     }
     expect(freeLoss).toBe(1);
-    // 嫁禍卡 (a human visitor here, to pick): c pays the 門票, the visitor still plays and pays its own loss.
+    // 嫁禍卡: nothing to pass on at a hall — never asked; a win is paid less the 水錢 (the owner keeps it)
     b.human = true; b.whoPlays = 1;
-    let paidLoss = false;
-    for (let i = 0; i < 40 && !paidLoss; i++) {
-      Object.assign(b, { cash: 500_000, node: g.board.nodes[i % g.board.nodes.length].id, cards: [19] }); c.cash = 500_000; a.cash = 500_000;
+    let won = false;
+    for (let i = 0; i < 60 && !won; i++) {
+      Object.assign(b, { cash: 500_000, node: g.board.nodes[i % g.board.nodes.length].id, cards: [19] }); a.cash = 500_000;
       g.daysElapsed = 100 + i;
+      let framed = false;
       const { steps } = drive(g.rules!.landOnFacility!(g, b, f), s => {
-        const q = s as unknown as { t: string; phase?: string; kind?: string };
-        if (q.t === 'choose') return c.id as Answer;
+        const q = s as unknown as { t: string; phase?: string };
+        if (q.t === 'choose') { framed = true; return 0 as Answer; }
         if (q.t === 'casino' && q.phase === 'choose') return { game: 'sicbo', stake: 5000, bet: 'big' } as unknown as Answer;
         return undefined;
       });
-      const fee = (steps.find(s => s.t === 'fx' && s.kind === 'casino-fee') as unknown as { data: { fee: number; payer: number } }).data;
-      const res = (steps.find(s => s.t === 'fx' && s.kind === 'casino-result') as unknown as { data: { net: number } }).data;
-      expect(fee.payer).toBe(c.id);
-      expect(c.cash).toBe(500_000 - fee.fee);
-      expect(b.cash).toBe(500_000 + res.net);
-      if (res.net < 0) paidLoss = true;
+      expect(framed).toBe(false);
+      expect(b.cards).toEqual([19]);
+      const res = (steps.find(s => s.t === 'fx' && s.kind === 'casino-result') as unknown as { data: { net: number; water: number } }).data;
+      if (res.net > 0) {
+        won = true;
+        expect(res.water).toBe(Math.floor(res.net * 0.2 / 100) * 100);
+        expect(b.cash).toBe(500_000 + res.net - res.water);
+        expect(a.cash).toBe(500_000 - res.net + res.water);
+      }
     }
-    expect(paidLoss).toBe(true);
+    expect(won).toBe(true);
   });
 
   it('飛彈 a level, 核子飛彈 back to an empty owned plot; 機器工人 +2, 工程車 a level and no visit', () => {
@@ -396,100 +519,14 @@ describe.skipIf(!haveFinale)('大富翁城 cards and tools (19 §3.6)', () => {
   });
 });
 
-describe.skipIf(!haveFinale)('大富翁城 gods (19 §5.6)', () => {
-  const setupGame = (seed = 11) => {
-    const g = new Game({ mapId: FINALE_MAP, players: [0, 3].map(c => ({ character: c, human: false })), fundIndex: 1, traffic: 1, landLimitIndex: 0, daysLimitIndex: 3, victoryIndex: 0, startDate: pack(2026, 10, 16), seed }, finaleBoard());
-    const b = g.players[0], v = g.players[1], f = g.board.facilities[0];
-    Object.assign(b, { whoPlays: 2 }); Object.assign(v, { whoPlays: 2 });
-    Object.assign(f, { owner: b.id + 1, level: 5, tmpState: 0 });
-    return { g, b, v, f };
-  };
-  const give = (g: Game, p: Game['players'][number], type: number) => { const id = g.objects.slots.findIndex(o => o.type === type) + 1; return drain(g.objects.attach(p, id)); };
-  type Res = { net: number; raw: number; mult: number; all: boolean; pay: number; fee: number };
-  /** n visits of v to the hall (type) on varied squares and days; the visitor rich, the banker richer. */
-  const visits = (g: Game, v: Game['players'][number], f: Facility, type: number, n: number): Res[] => {
-    f.type = type;
-    const out: Res[] = [];
-    for (let i = 0; i < n; i++) {
-      Object.assign(v, { cash: 10_000_000, bank: 0 }); g.players[0].cash = 1_000_000_000;
-      v.node = g.board.nodes[i % g.board.nodes.length].id; g.daysElapsed = Math.floor(i / g.board.nodes.length);
-      const steps = drain(g.rules!.landOnFacility!(g, v, f) as Flow<unknown>);
-      const fee = (steps.find(s => s.t === 'fx' && s.kind === 'casino-fee') as unknown as { data: { fee: number } } | undefined)?.data.fee ?? 0;
-      const r = steps.find(s => s.t === 'fx' && s.kind === 'casino-result') as unknown as { data: Res } | undefined;
-      if (r) out.push({ ...r.data, fee });
-    }
-    return out;
-  };
-
-  it('only the eight money and luck gods are on the map; 3 days, no luck values, no original effect', () => {
-    const { g, v } = setupGame();
-    expect(g.objects.slots.filter(o => o.node && NO_GODS_HERE.has(o.type))).toEqual([]);
-    // The dog leaving would put its pair 土地公 on the map: not here.
-    const dog = g.objects.slots.findIndex(o => o.type === 11) + 1;
-    if (g.objects.slots[dog - 1].node) g.objects.remove(dog);
-    expect(g.objects.slots.filter(o => o.node && NO_GODS_HERE.has(o.type))).toEqual([]);
-    const steps = give(g, v, 2);   // 大財神: no slot machine, no money
-    expect(v.god).toBeTruthy();
-    expect(g.objects.slots[v.god - 1].life).toBe(3);
-    expect([v.luckBad, v.luckMoney, v.luckFate]).toEqual([0, 0, 0]);
-    expect(steps.some(s => s.t === 'fx' && s.kind === 'slot-machine')).toBe(false);
-    expect(steps.some(s => s.t === 'say' && s.text.includes('大財神附身：'))).toBe(true);
-    for (const t of [1, 3, 4, 5, 6, 7, 8]) { give(g, v, t); expect(g.objects.godType(v)).toBe(t); expect(g.objects.slots[v.god - 1].life).toBe(3); }
-    expect([v.luckBad, v.luckMoney, v.luckFate]).toEqual([0, 0, 0]);
-    const before = v.god;
-    give(g, v, 9);   // 天使 never attaches here
-    expect(v.god).toBe(before);
-    // Elsewhere the originals are untouched.
-    const other = new Game({ mapId: 100, players: [0, 3].map(c => ({ character: c, human: false })), fundIndex: 1, traffic: 1, landLimitIndex: 0, daysLimitIndex: 3, victoryIndex: 0, startDate: pack(2026, 10, 16), seed: 3 }, parseBoard(JSON.parse(readFileSync(file(100), 'utf8')) as RawMap));
-    const q = other.players[1]; q.whoPlays = 2;
-    give(other, q, 4);
-    expect(other.objects.slots[q.god - 1].life).toBe(7);
-    expect(q.luckFate).toBe(150);
-  });
-
-  for (const type of HALLS) {
-    it(`大福神 always wins, 大衰神 always loses at the ${HALL_NAMES[type]}; the table shown is a real one`, () => {
-      const { g, v, f } = setupGame(20 + type);
-      give(g, v, 4);
-      const wins = visits(g, v, f, type, 150);
-      expect(wins.length).toBe(150);
-      expect(wins.every(r => r.net > 0)).toBe(true);
-      give(g, v, 8);
-      const losses = visits(g, v, f, type, 150);
-      expect(losses.every(r => r.net < 0)).toBe(true);
-    });
-
-    it(`小福神 / 小衰神 make winning / losing 1.5 times as likely at the ${HALL_NAMES[type]}`, () => {
-      const { g, v, f } = setupGame(40 + type);
-      const rate = (rs: Res[], k: 'win' | 'lose') => rs.filter(r => (k === 'win' ? r.net > 0 : r.net < 0)).length / rs.length;
-      const N = 2400;
-      const plain = visits(g, v, f, type, N);
-      give(g, v, 3);
-      const lucky = visits(g, v, f, type, N);
-      give(g, v, 7);
-      const unlucky = visits(g, v, f, type, N);
-      const w0 = rate(plain, 'win'), l0 = rate(plain, 'lose');
-      expect(rate(lucky, 'win') / w0).toBeGreaterThan(1.32);
-      expect(rate(lucky, 'win') / w0).toBeLessThan(1.68);
-      expect(rate(unlucky, 'lose')).toBeGreaterThan(Math.min(0.97, l0 * 1.32));
-      if (l0 < 0.6) expect(rate(unlucky, 'lose') / l0).toBeLessThan(1.68);
-    });
-  }
-
-  it('財神 / 窮神: the loss and 門票 × 0, 0.5, 2, 1.5 (at most what the visitor holds); the banker side unchanged', () => {
-    const { g, v, f } = setupGame(77);
-    const fees = visits(g, v, f, 5, 60).map(r => r.fee);   // the same squares and days: the same 門票 drawn
-    for (const [god, pay] of [[2, 0], [1, 0.5], [6, 2], [5, 1.5]] as const) {
-      give(g, v, god);
-      const rs = visits(g, v, f, 5, 60);
-      rs.forEach((r, i) => expect(r.fee).toBe(Math.floor((fees[i] * pay) / 100) * 100));
-      const lost = rs.filter(r => r.raw < 0);
-      expect(lost.length).toBeGreaterThan(5);
-      for (const r of lost) expect(-r.net).toBe(Math.trunc(-r.raw * r.mult * pay));
-      expect(rs.filter(r => r.raw > 0).every(r => r.net === Math.min(r.raw, CAPS[5]))).toBe(true);
-    }
-    // At most what the visitor holds: 大窮神 with 3,000 left after a 6,000 loss.
-    expect(CasinoRules.settle({ game: 'sicbo', bet: 'big', dice: [1, 2, 3], total: 6, triple: false, win: false, net: -6000 }, CAPS[1], 3000, 2).net).toBe(-3000);
+describe.skipIf(!haveFinale)('大富翁城 has no gods (重做, the user 2026-11-26, 19 §15)', () => {
+  it('none is put on the map, none rides with a player there', () => {
+    const g = new Game({ mapId: FINALE_MAP, players: [0, 3].map(c => ({ character: c, human: false })), fundIndex: 1, traffic: 1, landLimitIndex: 0, daysLimitIndex: 3, victoryIndex: 0, startDate: pack(2026, 10, 16), seed: 11 }, finaleBoard());
+    const objs = g.objects as unknown as { put(type: number, node: number): number; slots: { type: number; node: number; owner: number }[] };
+    for (const type of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 15]) expect(objs.put(type, g.board.nodes[3].id), `god ${type}`).toBe(0);
+    expect(objs.put(16, g.board.nodes[3].id)).toBeGreaterThan(0);   // a roadblock is still a roadblock
+    play(g, g.run(), () => g.daysElapsed > 60);
+    expect(objs.slots.filter(o => [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 15].includes(o.type) && (o.node || o.owner))).toEqual([]);
   });
 });
 
@@ -566,7 +603,7 @@ describe.skipIf(!have)('大富翁城 in the world (the finale)', () => {
     setFinaleBoard(null);
   });
 
-  it('a banker in hospital pays the slot amount (within the cap) after the entry fee', () => {
+  it('a banker in hospital pays the slot amount (within the cap); no 門票', () => {
     setFinaleBoard(finaleBoard());
     const w = nearFinale(23, [0, 3, 6, 9]);
     drain(w.finale.check());
@@ -578,12 +615,12 @@ describe.skipIf(!have)('大富翁城 in the world (the finale)', () => {
     const cash0 = v.cash + v.bank, bank0 = b.cash + b.bank;
     w.mask(5);
     const steps = drain(w.finale.visit(g, v, f));
-    const fee = steps.find(s => s.t === 'fx' && s.kind === 'casino-fee') as unknown as { data: { fee: number } } | undefined;
     const auto = steps.find(s => s.t === 'fx' && s.kind === 'casino-auto') as { data: { amount: number } } | undefined;
-    expect(fee && auto).toBeTruthy();
+    expect(steps.some(s => s.t === 'fx' && s.kind === 'casino-fee')).toBe(false);
+    expect(auto).toBeTruthy();
     expect(auto!.data.amount).toBeLessThanOrEqual(CAPS[4]);
-    expect(v.cash + v.bank).toBe(cash0 - fee!.data.fee + auto!.data.amount);
-    expect(b.cash + b.bank).toBe(bank0 + fee!.data.fee - auto!.data.amount);
+    expect(v.cash + v.bank).toBe(cash0 + auto!.data.amount);
+    expect(b.cash + b.bank).toBe(bank0 - auto!.data.amount);
     setFinaleBoard(null);
   });
 
@@ -631,37 +668,20 @@ describe.skipIf(!have)('大富翁城 in the world (the finale)', () => {
     setFinaleBoard(null);
   });
 
-  it('過路稅 and 籌碼券: a plain road square takes 50 chips × the blinds, the coupon squares give a fixed 300 / 500', () => {
+  it('the finale on the redone city (19 §15): no plain squares (no road tax); its square games paid by the house', () => {
     setFinaleBoard(finaleBoard());
     const w = nearFinale(23, [0, 3, 6, 9]);
     drain(w.finale.check());
     const f = w.finale, g = w.cities[5], v = w.players[0];
     w.mask(5);
-    const road = g.board.nodes.find(n => n.event === 0 && !n.ref)!, c30 = g.board.nodes.find(n => n.event === 11)!, c50 = g.board.nodes.find(n => n.event === 10)!;
-    const run = (n: typeof road) => { let handled = false; const fl = f.landSquare(g, v, n); for (let r = fl.next(); ; r = fl.next(undefined)) if (r.done) { handled = r.value; break; } return handled; };
-    for (const [day, mult] of [[0, 1], [45, 4]] as const) {
-      w.daysElapsed = f.startDay + day;
-      Object.assign(v, { cash: 100_000, bank: 20_000 });
-      const points = v.points;
-      expect(run(road)).toBe(false);                              // the road's objects still apply
-      expect(v.cash + v.bank).toBe(120_000 - 50 * FINALE_CHIP * mult);
-      expect(run(c30)).toBe(true);
-      expect(run(c50)).toBe(true);
-      expect(v.cash + v.bank).toBe(120_000 - 50 * FINALE_CHIP * mult + 800 * FINALE_CHIP);   // coupons fixed, the tax × the blinds
-      expect(v.points).toBe(points);                              // chips in place of points
-    }
-    // At most what the visitor holds (out at the next check).
-    Object.assign(v, { cash: 3_050, bank: 0 });
-    run(road);
-    expect(v.cash).toBe(50);
-    drain(f.check());
-    expect(v.bankrupt).toBe(true);
-    // The computer's remote dice: a coupon within reach beats the road.
-    const p = w.players[3];
-    const ahead = [road.id, road.id, c50.id, road.id, road.id, road.id];
-    expect(f.aiRemoteDice(g, p, ahead)).toBe(3);
-    // Not on the classic map 105 (money; no road tax).
-    expect((new ClassicCasino(g) as unknown as { landSquare?: unknown }).landSquare).toBeUndefined();
+    expect(g.board.nodes.filter(n => n.event === 0 && !n.ref)).toEqual([]);
+    const sicbo = g.board.nodes.find(n => n.event === EV_SICBO)!;
+    const run = (n: typeof sicbo) => { let handled = false; const fl = f.landSquare(g, v, n); for (let r = fl.next(); ; r = fl.next(undefined)) if (r.done) { handled = r.value; break; } return handled; };
+    Object.assign(v, { cash: 100_000, bank: 0 });
+    expect(run(sicbo)).toBe(true);
+    expect(f.housePool).toBe(true);
+    // Not on the classic map 105 (money; the deposits are the pool).
+    expect(new ClassicCasino(g).housePool).toBe(false);
     setFinaleBoard(null);
   });
 
@@ -678,14 +698,14 @@ describe.skipIf(!have)('大富翁城 in the world (the finale)', () => {
     setFinaleBoard(null);
   });
 
-  it('stakes, doubles and calls never pass what the visitor holds, in all five halls (human and computer)', () => {
+  it('never turned away for want of chips: any stake up to the cap in all five halls; a loss beyond the chips bankrupts (the user 2026-11-26)', () => {
     setFinaleBoard(finaleBoard());
     const w = nearFinale(29, [0, 3, 6, 9]);
     drain(w.finale.check());
     const g = w.cities[5], f = g.board.facilities[0];
     const v = w.players[0], b = w.players[3];
     w.mask(5);
-    let visits = 0, allIn = 0;
+    let visits = 0, broke = 0;
     for (const type of HALLS) for (const human of [true, false]) for (let i = 0; i < 60; i++) {
       Object.assign(f, { owner: b.id + 1, level: 5, type, tmpState: 0 });
       Object.assign(b, { cash: 50_000_000, bank: 0, hospital: 0, prison: 0, sleep: 0, sleepwalk: 0 });
@@ -696,9 +716,9 @@ describe.skipIf(!have)('大富翁城 in the world (the finale)', () => {
       const steps = play(w, w.finale.visit(g, v, f), () => false, s => {
         const q = s as unknown as { t: string; phase?: string; stake?: number; call?: number; double?: number; canDouble?: boolean; max?: number };
         if (q.t !== 'casino') return undefined;
-        if (q.phase === 'choose') { expect(q.max!).toBeLessThanOrEqual(held); return { game: 'roulette', stake: 99_999_999, bet: { kind: 'number', n: 0 } } as unknown as Answer; }
-        if (q.phase === 'blackjack') { if (q.canDouble) expect(q.stake! + q.double!).toBeLessThanOrEqual(held); return 'double' as Answer; }
-        if (q.phase === 'holdem') { expect(q.stake! + q.call!).toBeLessThanOrEqual(held); return 'call' as Answer; }
+        if (q.phase === 'choose') { expect(q.max!).toBe(CAPS[5]); return { game: 'roulette', stake: 99_999_999, bet: { kind: 'number', n: 0 } } as unknown as Answer; }
+        if (q.phase === 'blackjack') return 'double' as Answer;
+        if (q.phase === 'holdem') return 'call' as Answer;
         return undefined;
       });
       const fee = steps.find(s => s.t === 'fx' && s.kind === 'casino-fee') as unknown as { data: { fee: number } } | undefined;
@@ -707,15 +727,17 @@ describe.skipIf(!have)('大富翁城 in the world (the finale)', () => {
       if (res) {
         visits++;
         stake = res.data.stake;
-        expect(stake).toBeLessThanOrEqual(Math.min(CAPS[5], held));
+        expect(stake).toBeLessThanOrEqual(CAPS[5]);
+        // (a loss is all the chips at most: none left, out)
         expect(-res.data.net).toBeLessThanOrEqual(held);
-        if (-res.data.net === held) allIn++;
+        if (v.cash === 0) broke++;
       }
       expect(v.cash).toBeGreaterThanOrEqual(0);
+      Object.assign(v, { bankrupt: false });
       expect(fee?.data.fee ?? 0).toBeLessThanOrEqual(before);
     }
     expect(visits).toBeGreaterThan(250);
-    expect(allIn).toBeGreaterThan(0);
+    expect(broke).toBeGreaterThan(0);
     setFinaleBoard(null);
   });
 

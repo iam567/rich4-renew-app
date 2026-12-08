@@ -37,8 +37,26 @@ const QINGMING: [string, string][] = [
   ['新聞', '小報'], ['魔法屋', '上清宮'], ['樂透', '關撲'], ['股市', '市易務'],
   ['银行', '交子务'], ['监狱', '开封府'], ['医院', '赵太丞家'], ['新闻', '小报'], ['魔法屋', '上清宫'], ['乐透', '关扑'],
 ];
-export type CnTheme = 'changan' | 'qingming';
-const WORDS: Record<CnTheme, [string, string][]> = { changan: CHANGAN, qingming: QINGMING };
+/**
+ * 盛世起航's 南京城 (early Ming, 永樂; the user 2026-12-06: 「股票那些頁面菜單什麼頁面都沒做專屬頁面，都得重做」): the map's own
+ * square names (editor/maker_nanjing.py ERA) — 寶鈔提舉司, 三山街市, 書坊, 應天府獄, 惠民藥局, 邸報, 朝天宮, 博戲; the stock
+ * market 牙行 (the licensed brokers), the black market 鬼市, the large plots (core/shengshi-voyage.ts SS_FAC_NAMES).
+ * Its money stays 元, as on the sea half (COIN).
+ */
+const NANJING: [string, string][] = [
+  ...['園林', '客棧', '商號', '車馬行', '國子監', '寶鈔提舉司', '三山街市', '書坊', '應天府獄', '惠民藥局', '邸報', '朝天宮', '博戲', '牙行', '鬼市',
+    '园林', '客栈', '商号', '车马行', '国子监', '宝钞提举司', '书坊', '应天府狱', '惠民药局', '邸报', '博戏', '不出價', '不出价', '售罄'].map(w => [w, w] as [string, string]),
+  ['公園', '園林'], ['旅館', '客棧'], ['購物中心', '商號'], ['加油站', '車馬行'], ['研究所', '國子監'],
+  ['公园', '园林'], ['旅馆', '客栈'], ['购物中心', '商号'], ['研究所', '国子监'],
+  ['黑市', '鬼市'], ['PASS', '不出價'], ['SOLD', '售罄'],
+  ['銀行', '寶鈔提舉司'], ['道具店', '三山街市'], ['百貨公司', '三山街市'], ['卡片屋', '書坊'], ['監獄', '應天府獄'], ['醫院', '惠民藥局'],
+  ['新聞', '邸報'], ['魔法屋', '朝天宮'], ['樂透', '博戲'], ['股市', '牙行'],
+  ['银行', '宝钞提举司'], ['监狱', '应天府狱'], ['医院', '惠民药局'], ['新闻', '邸报'], ['乐透', '博戏'],
+];
+export type CnTheme = 'changan' | 'qingming' | 'nanjing';
+const WORDS: Record<CnTheme, [string, string][]> = { changan: CHANGAN, qingming: QINGMING, nanjing: NANJING };
+/** The era's coin: 文 in 長安 and 汴京; 南京 keeps 元 (the sea half's screens count in 元). */
+const COIN: Record<CnTheme, string> = { changan: '文', qingming: '文', nanjing: '元' };
 const TABLES = new Map<CnTheme, { map: Map<string, string>; re: RegExp }>();
 function table(theme: CnTheme) {
   let t = TABLES.get(theme);
@@ -56,7 +74,8 @@ const DOLLAR = /\$\s?(\d[\d,]*)/g;
 
 export function cnText(s: string, unit = '文', theme: CnTheme = 'changan'): string {
   const { map, re } = table(theme);
-  return s.replace(MONEY, '$1$2文').replace(DOLLAR, `$1 ${unit}`).replace(re, (w: string, at: number, all: string) => {
+  const coin = COIN[theme];
+  return s.replace(MONEY, `$1$2${coin}`).replace(DOLLAR, `$1 ${unit === '文' ? coin : unit}`).replace(re, (w: string, at: number, all: string) => {
     const v = map.get(w) ?? w, i = v.indexOf(w);
     return i >= 0 && all.startsWith(v, at - i) ? w : v;
   });
@@ -71,7 +90,7 @@ function fixText(n: Text) {
   // the shops' prices are in points (點), everything else with a $ is money
   let t = cnText(s, n.parentElement?.closest('.shop-row, .shop-cell') ? '點' : '文', cur);
   // 「每張 <b>1,000</b> 元」: the figure in its own node, the 元 after it
-  if (/^\s*元/.test(t) && /\d\s*$/.test(n.previousSibling?.textContent ?? '')) t = t.replace('元', '文');
+  if (/^\s*元/.test(t) && /\d\s*$/.test(n.previousSibling?.textContent ?? '')) t = t.replace('元', COIN[cur]);
   if (t !== s && cnText(t, '文', cur) === t) n.data = t;
 }
 function fixAttr(e: Element, a: string) {
@@ -98,6 +117,7 @@ export function applyCnTheme(shell: HTMLElement, theme: CnTheme = 'changan'): ()
   cur = theme;
   shell.classList.add('theme-cn');
   if (theme === 'qingming') shell.classList.add('theme-qm');
+  if (theme === 'nanjing') shell.classList.add('theme-ms');
   setEraLine(s => cnText(s, '文', theme), false);
   fixTree(shell);
   const obs = new MutationObserver(records => {
@@ -108,5 +128,5 @@ export function applyCnTheme(shell: HTMLElement, theme: CnTheme = 'changan'): ()
     }
   });
   obs.observe(shell, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ATTRS });
-  return () => { obs.disconnect(); shell.classList.remove('theme-cn', 'theme-qm'); setEraLine(null); };
+  return () => { obs.disconnect(); shell.classList.remove('theme-cn', 'theme-qm', 'theme-ms'); setEraLine(null); };
 }

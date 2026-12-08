@@ -1,0 +1,74 @@
+/* 盛世起航's four mini-games at sea (ss-games.ts): 清明上河's stage (qm-games.css — 1600 × 900, upright 900 × 1600) with the
+   sea games' own pieces over it. */
+.ssg-scene { touch-action: none; }
+.ssg-layer { position: absolute; inset: 0; }
+.ssg-scene .qmg-score { min-width: 250px; white-space: nowrap; }
+/* (money: a longer figure than the 點券) */
+.ssg-g-helm .qmg-score, .ssg-g-cannon .qmg-score { min-width: 350px; }
+.ssg-g-helm .qmg-score b, .ssg-g-cannon .qmg-score b { font-size: 40px; }
+.ssg-scene.tall.ssg-g-helm .qmg-score b, .ssg-scene.tall.ssg-g-cannon .qmg-score b { font-size: 50px; }
+.ssg-scene img { pointer-events: none; }
+.ssg-puff { position: absolute; z-index: 8; pointer-events: none; filter: drop-shadow(0 6px 8px rgba(0, 0, 0, .4)); }
+.ssg-say { top: 154px; }
+.ssg-scene.tall .ssg-say { top: 268px; font-size: 52px; }
+/* the tries / shots: three marks under the round's line */
+.ssg-pips { position: absolute; left: 50%; top: 222px; display: flex; gap: 16px; transform: translateX(-50%); z-index: 20; pointer-events: none; }
+.ssg-pips b { width: 30px; height: 30px; border-radius: 50%; box-sizing: border-box; border: 3px solid #ffe08a; background: rgba(20, 10, 4, .65); }
+.ssg-pips b.bull { background: #ffd23a; box-shadow: 0 0 12px #ffb030; }
+.ssg-pips b.near { background: #9be06a; }
+.ssg-pips b.off { background: #f0a02a; }
+.ssg-pips b.far { background: #7a7a7a; border-color: #bdbdbd; }
+.ssg-scene.tall .ssg-pips { top: 350px; gap: 22px; }
+.ssg-scene.tall .ssg-pips b { width: 40px; height: 40px; }
+
+/* 牽星定位 */
+.ssg-track { position: absolute; width: 0; border-left: 4px dotted rgba(255, 240, 190, .45); transform: translateX(-50%); }
+.ssg-board { position: absolute; transform: translateX(-60.6%);   /* (the plate's middle: the arm holding it is at its left) */
+  filter: drop-shadow(0 8px 10px rgba(0, 0, 0, .55)); transition: top .45s ease; z-index: 3; }
+.ssg-line { position: absolute; left: 50%; width: 640px; height: 0; transform: translateX(-50%); transition: top .45s ease; z-index: 4; }
+.ssg-line i { position: absolute; left: 0; right: 0; top: -3px; height: 6px; border-radius: 3px;
+  background: repeating-linear-gradient(90deg, #ffe27a 0 26px, transparent 26px 40px); box-shadow: 0 0 10px #ffb030; }
+.ssg-scene.tall .ssg-line { width: 620px; }
+.ssg-star { position: absolute; width: 0; height: 0; z-index: 5; }
+.ssg-star::before { content: ''; position: absolute; left: -90px; top: -90px; width: 180px; height: 180px; border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 250, 220, .95) 0 10%, rgba(255, 226, 122, .55) 22%, rgba(255, 190, 80, 0) 68%); animation: ssg-twinkle 1s ease-in-out infinite alternate; }
+.ssg-star i { position: absolute; left: -46px; top: -46px; width: 92px; height: 92px; background: linear-gradient(#fffdf0, #ffe27a);
+  clip-path: polygon(50% 0, 58% 38%, 100% 50%, 58% 62%, 50% 100%, 42% 62%, 0 50%, 42% 38%); filter: drop-shadow(0 0 6px #fff); }
+.ssg-star.held i { animation: ssg-held .5s ease-out; }
+.ssg-scene.tall .ssg-star { scale: 1.25; }
+@keyframes ssg-twinkle { from { transform: scale(.85); opacity: .8; } to { transform: scale(1.12); opacity: 1; } }
+@keyframes ssg-held { 0% { transform: scale(1.9) rotate(45deg); } 100% { transform: none; } }
+
+/* 掌舵過礁 */
+.ssg-scene .ssg-water { background-repeat: repeat-y; background-position: 0 0; }
+.ssg-rocks { position: absolute; inset: 0; }
+.ssg-rock { position: absolute; left: 0; top: 0; will-change: transform; filter: drop-shadow(0 8px 6px rgba(0, 30, 60, .45)); }
+.ssg-ship { position: absolute; z-index: 5; will-change: transform, left; filter: drop-shadow(0 10px 8px rgba(0, 30, 60, .5)); }
+
+/* 炮打海盜船 */
+.ssg-pirate { position: absolute; transform: translate(-50%, -86%); z-index: 3; filter: drop-shadow(0 6px 6px rgba(0, 30, 60, .4)); }
+.ssg-gun { position: absolute; transform-origin: 50% 78%; z-index: 6; }
+.ssg-scene .ssg-gun img { position: static; display: block; width: 100%; filter: drop-shadow(0 8px 8px rgba(0, 0, 0, .5)); }
+.ssg-aim { position: absolute; left: 50%; bottom: 96%; width: 0; border-left: 7px dotted rgba(255, 255, 255, .9); transform: translateX(-50%); filter: drop-shadow(0 0 3px rgba(0, 0, 0, .7)); }
+.ssg-ball { position: absolute; width: 40px; height: 40px; border-radius: 50%; opacity: 0; z-index: 7; pointer-events: none;
+  background: radial-gradient(circle at 35% 30%, #8a8a8a, #151515 70%); box-shadow: 0 0 0 2px rgba(0, 0, 0, .5), 0 10px 12px rgba(0, 0, 0, .35); }
+
+/* 記旗號 */
+.ssg-flags { position: absolute; inset: 0; }
+.ssg-scene button.ssg-flag { position: absolute; top: 44%; width: 250px; height: 250px; margin: -125px 0 0 -125px; padding: 20px; box-sizing: border-box; appearance: none; -webkit-appearance: none;
+  border: 5px solid rgba(255, 224, 138, .7); border-radius: 50%; background: radial-gradient(circle, rgba(18, 40, 70, .55), rgba(10, 20, 40, .78)); cursor: default;
+  transition: transform .12s, filter .12s, box-shadow .12s; filter: saturate(.75) brightness(.78); }
+.ssg-scene .ssg-flag img { position: static; width: 100%; height: 100%; object-fit: contain; }
+.ssg-flag:nth-child(4n + 1) { left: 17%; } .ssg-flag:nth-child(4n + 2) { left: 39%; } .ssg-flag:nth-child(4n + 3) { left: 61%; } .ssg-flag:nth-child(4n + 4) { left: 83%; }
+.ssg-scene button.ssg-flag:nth-child(n + 5) { top: 75%; }
+.ssg-layer.yours button.ssg-flag { filter: none; cursor: pointer; }
+.ssg-scene button.ssg-flag.lit { transform: scale(1.16); filter: brightness(1.35) saturate(1.2); box-shadow: 0 0 0 6px #fff3c0, 0 0 46px 16px #ffd23a; z-index: 2; }
+.ssg-scene button.ssg-flag.right { transform: scale(1.12); filter: brightness(1.2); box-shadow: 0 0 0 6px #d8ffc0, 0 0 46px 16px #5fd23a; z-index: 2; }
+.ssg-scene button.ssg-flag.wrong { filter: saturate(.6) brightness(.8); box-shadow: 0 0 0 6px #ffb0a0, 0 0 40px 12px #d0281a; }
+.ssg-scene.tall button.ssg-flag { width: 268px; height: 268px; margin: -134px 0 0 -134px; }
+.ssg-scene.tall .ssg-flag:nth-child(odd) { left: 29%; } .ssg-scene.tall .ssg-flag:nth-child(even) { left: 71%; }
+.ssg-scene.tall button.ssg-flag:nth-child(-n + 2) { top: 31.5%; } .ssg-scene.tall button.ssg-flag:nth-child(n + 3) { top: 49.5%; }
+.ssg-scene.tall button.ssg-flag:nth-child(n + 5) { top: 67.5%; } .ssg-scene.tall button.ssg-flag:nth-child(n + 7) { top: 85.5%; }
+
+/* the result card (ss-roam's card, the game's picture in its window) */
+.ssr-sea.ssg-thumb { background-size: cover; background-position: center; }

@@ -14,6 +14,7 @@ import { OBJECT_NAMES } from '../core/modules/objects';
 import { toolDef } from '../core/modules/tools';
 import { nodeById } from '../core/board';
 import { jqRules } from '../core/jiqing';
+import { plotRules } from '../core/plots';
 import { JQ_WORK_POINTS } from '../core/modules/jq-data';
 import { POSTS } from '../core/changan';
 import { QINGMING_MAP } from '../core/qingming';
@@ -23,7 +24,7 @@ type Pt = { x: number; y: number };
 
 const HOUSE = ['空  地', '平  房', '店  舖', '商  場', '商業大樓', '摩天大樓'];
 const LEVEL = ['０級', '一級', '二級', '三級', '四級', '五級'];
-const FACILITY = ['公  園', '旅  館', '購物中心', '加油站', '研究所', '輪盤館', '二十一點館', '百家樂館', '德州撲克館', '骰寶館', '居酒屋', '陪酒店', '泡泡浴', '情人酒店']; // 5..9 大富翁城's halls (docs/rules/19), 10..13 歌舞伎町's shops (21)
+const FACILITY = ['公  園', '旅  館', '購物中心', '加油站', '研究所', '牛牛館', '二十一點館', '百家樂館', '德州撲克館', '炸金花館', '居酒屋', '陪酒店', '泡泡浴', '情人酒店']; // 5..9 大富翁城's halls (docs/rules/19), 10..13 歌舞伎町's shops (21)
 /** What an event square does (the remake's addition). */
 const EVENT_TEXT: Record<number, string> = {
   2: '停留時播報一則新聞', 3: '停留時抽一張命運', 4: '入獄的人在這裡服刑', 5: '住院的人在這裡休養',
@@ -77,6 +78,9 @@ const SPECIAL_TEXT: Record<string, string[]> = {
   boat: ['汴河漕運', '停留可乘漕船去梁山'], juyi: ['聚義廳', '集齊檔口來此兌換'], ling: ['梁山令', '停留抽一張梁山令'],
   tiger: ['景陽岡', '停留上岡打虎'], wrestle: ['相撲擂台', '停留上台比試'], gang: ['黃泥岡', '停留可拉霸搶生辰綱'], inn: ['十字坡', '孫二娘的黑店，會被送回城'],
   pig: ['野豬林', '停留射野豬'], land: ['金沙灘', '梁山泊的渡口'],
+  // 盛世起航's (docs/rules/39): the one way out to sea (the user 2026-12-06: 「點了以後不會出來藍色小標籤告訴我這個地方是幹啥的」)
+  // (the user 2026-12-08: 「不要有這個什麼第幾十天開始賣船了…只留一個龍江寶船廠或者造船廠就行了」; at sea the sea's own words, squareNote)
+  yard: ['龍江寶船廠'],
   ...Object.fromEntries(Object.entries(POSTS).map(([k, v]) => [k, [v.name, '停留可乘驛馬']])),
 };
 
@@ -100,12 +104,20 @@ function find(game: Game, at: Pt, actorPos: (id: number) => Pt | undefined): { p
   const who = (owner: number) => (owner > 0 && game.players[owner - 1] ? game.name(owner - 1) : '');
   // Players (drawn where their actor stands).
   const ps = game.players.filter(p => !p.bankrupt && p.placed).map(p => ({ ...(actorPos(p.id) ?? nodeById(b, p.node)), p }));
-  const p = near(ps, 26);
-  if (p) return { pos: p, lines: [game.name(p.p.id)] };
+  const p = near(ps, game.rules?.playerNote ? 44 : 26);   // (a ship is a bigger thing to tap than a walker)
+  if (p) return { pos: p, lines: [game.name(p.p.id), ...(game.rules?.playerNote?.(game, p.p) ?? [])] };
   // Objects lying on the map (gods, dog, gift, chest, roadblocks, mines, bombs).
   const objs = game.objects.slots.filter(o => o.node && !o.owner).map(o => ({ ...nodeById(b, o.node), o }));
   const o = near(objs, 24);
   if (o) return { pos: o, lines: [OBJECT_NAMES[o.o.type - 1], ...(game.rules?.godNote?.(o.o.type) ? [`賭場${game.rules.godNote(o.o.type).slice(1)}`] : [])] };
+  // The map's own words for its squares (盛世起航 at sea: every pad says what it is) — the square nearest the tap, unless
+  // a plot (a village) is nearer still.
+  const note = game.rules?.squareNote;
+  if (note) {
+    const sq = near(b.nodes, 34), lines = sq ? note.call(game.rules, game, sq) : undefined, plot = near(b.facilities, 44);
+    const far = (q: Pt) => Math.hypot(q.x - at.x, q.y - at.y);
+    if (sq && lines?.length && (!plot || far(sq) <= far(plot))) return { pos: sq, lines };
+  }
   const land = near(b.lands, 30);
   if (land) {
     const owned = land.owner > 0;
@@ -120,14 +132,16 @@ function find(game: Game, at: Pt, actorPos: (id: number) => Pt | undefined): { p
   if (f) {
     // the plot's own name first (the task cards name plots too), then the owner and the facility
     const plot = f.name || '';
-    const lines = [plot, who(f.owner)];
-    if (!f.level && !f.owner) lines.push('空  地');
+    const lines = f.note ? [plot] : [plot, who(f.heldBy || f.owner)];
+    if (f.note) lines.push(...f.note);   // 盛世起航's villages: the note names the 村長 itself (「村長 xxx」), never a building
+    else if (!f.level && !f.owner) lines.push('空  地');
     else {
       // 重慶's, 長安's, 清明上河's own names (MapRules.facilityNames)
       const kind = (game.settings.mapId === CQ_MAP ? CQ_FAC_NAMES[f.type] : f.type < 5 ? game.rules?.facilityNames?.[f.type] : undefined) ?? FACILITY[f.type];
       if (kind && kind !== plot) lines.push(kind);
       if (f.type === 3) lines.push('×1000');
       else if (f.type === 1 || f.type === 2) lines.push(LEVEL[f.level] ?? '', `×${(f.fees[f.level] ?? 0) * pi}`);
+      else if (f.type >= 5 && f.type <= 9 && plotRules(game)) lines.push(LEVEL[f.level] ?? '', `贏錢上限${plotRules(game)!.cap(f.level)}`);   // a hall on a player's map (core/plots.ts)
       else if (f.type === 4) lines.push(LEVEL[f.level] ?? '', f.labTool ? toolDef(game.tools.labToolId(f.labTool))?.name ?? '' : '');
     }
     return { pos: f, lines: lines.filter(Boolean) };
@@ -137,7 +151,7 @@ function find(game: Game, at: Pt, actorPos: (id: number) => Pt | undefined): { p
   // Scenery by its own name, else its piece's (an editor-made map's); scenery with neither is passed over.
   const sc = near(b.landscapes.map(s => ({ x: s.x, y: s.y, name: s.name.trim() || pieceName(s.resource + 38) })).filter(s => s.name), 40);
   if (sc) return { pos: sc, lines: [sc.name] };
-  const sp = near(b.nodes.filter(n => SPECIAL_TEXT[b.specials?.[n.id] ?? '']), 24);
+  const sp = near(b.nodes.filter(n => SPECIAL_TEXT[b.specials?.[n.id] ?? '']), 30);
   if (sp) return { pos: sp, lines: SPECIAL_TEXT[b.specials![sp.id]] };
   const n = near(b.nodes.filter(n => n.event >= 2), 24);
   // (激情歲月's 記工分 pay less: its own amounts)
@@ -166,9 +180,11 @@ export class InfoBubble {
     lines = lines.filter(l => l.trim());
     if (!lines.length) { this.hide(); return; }   // never an empty box
     const W = this.host.clientWidth;
-    const above = y >= 116 * zoom, left = x > W * 251 / 440;
+    const above = y >= (116 + Math.max(0, lines.length - 4) * 21) * zoom, left = x > W * 251 / 440;
     const frame = (above ? 1 : 0) + (left ? 2 : 0), art = this.bank.art('Data', 517, frame);
-    const w = 189 * zoom, h = 116 * zoom;
+    // (more than four lines — 盛世起航's ships: a bigger box, the same frame stretched)
+    const many = Math.max(0, lines.length - 4);
+    const w = (many ? 236 : 189) * zoom, h = (116 + many * 21) * zoom;
     Object.assign(this.el.style, { left: `${left ? x - w : x}px`, top: `${above ? y - h : y}px`, width: `${w}px`, height: `${h}px`,
       backgroundImage: art ? `url('${art.src}')` : '' });
     // The lines are centred in the redrawn box's blue panel (its place differs a little from the original's
@@ -184,7 +200,7 @@ export class InfoBubble {
     for (let px = parseFloat(box.style.fontSize); box.scrollHeight > box.clientHeight + 1 && px > 9 * zoom; px -= 0.5 * zoom)
       box.style.fontSize = `${px}px`;
     clearTimeout(this.timer);
-    this.timer = window.setTimeout(() => this.hide(), 3000);
+    this.timer = window.setTimeout(() => this.hide(), many ? 6000 : 3000);
   }
 
   hide() { this.el.hidden = true; clearTimeout(this.timer); }

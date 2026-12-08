@@ -6,7 +6,7 @@ import { addDays, pack, weekday, type PackedDate } from '../date';
 import type { Flow } from '../flow';
 import { Game, REMAKE_FREE_BUILD } from '../game';
 import type { Answer, GameSettings, Step } from '../types';
-import { adjustPrice, formatPrice, STOCK_TABLE, Trend, trendOf } from './stocks';
+import { adjustPrice, formatPrice, STOCK_TABLE, SUBSCRIBE_CAP, Trend, trendOf } from './stocks';
 import { loadGame, saveGame } from '../save';
 
 const mapFile = (id: number) => fileURLToPath(new URL(`../../../../editor/site/assets/map-${id}.json`, import.meta.url));
@@ -342,6 +342,26 @@ describe.skipIf(!haveMaps)('stocks on the original maps', () => {
     expect(sega.freeShares).toBe(4000);
     expect(visitor.cash).toBe(500_000 - 150 * 12 - 1000 * 240);
     expect(sega.controller).toBe(visitor.id + 1);
+  });
+
+  it('a company tile sells at most 2,000 of its shares in a game, to everyone together (issue #148); then the market only', () => {
+    const g = makeGame(2);
+    const st = g.stocks, c = g.board.companies[4];
+    c.freeShares = 9000;
+    const sold = () => g.players.map(p => drive(st.landOnCompany(Object.assign(p, { cash: 50_000_000, bank: 0 }), c)).steps)
+      .flat().filter(e => e.t === 'fx' && e.kind === 'stock-subscribe').reduce((t, e) => t + Number((e as unknown as { data: { n: number } }).data.n), 0);
+    expect(sold()).toBe(SUBSCRIBE_CAP);
+    expect(sold()).toBe(0);
+    expect(st.subscribed[4]).toBe(SUBSCRIBE_CAP);
+    // kept in the save
+    expect(loadGame(saveGame(g), g.board).stocks.subscribed[4]).toBe(SUBSCRIBE_CAP);
+    // a room with a phone without it: as before, 1,000 a stop
+    const old = makeGame(2);
+    old.settings.level = '1.3.0';
+    old.board.companies[4].freeShares = 9000;
+    const p = Object.assign(old.players[0], { cash: 50_000_000, bank: 0 });
+    for (let i = 0; i < 3; i++) drive(old.stocks.landOnCompany(p, old.board.companies[4]));
+    expect(old.board.companies[4].freeShares).toBe(6000);
   });
 
   it('gives a free double build to the construction company controller and charges visitors (02 §5)', () => {

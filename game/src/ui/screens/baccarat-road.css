@@ -1,0 +1,49 @@
+/* 路單 (baccarat-road.ts): dark glass and gold; 莊 red, 閒 blue, 和 green; the newest mark glows */
+.br { display: flex; align-items: stretch; gap: 8px; padding: 6px 8px; border-radius: 12px; color: #f7ecd0; min-width: 0;
+  background: linear-gradient(180deg, rgba(20, 14, 6, .9), rgba(6, 4, 2, .92)); border: 1px solid rgba(241, 207, 115, .75);
+  box-shadow: 0 6px 16px rgba(0,0,0,.5), inset 0 1px 0 rgba(255, 235, 170, .18); }
+.br-stats { display: flex; flex-direction: column; justify-content: center; gap: 2px; min-width: 62px; flex: none; font-size: 11px; line-height: 1.1; }
+.br-title { font-size: 13px; letter-spacing: 2px; color: #f1cf73; }
+.br-stats span { display: flex; align-items: center; gap: 4px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.br-stats span i { font-style: normal; width: 15px; height: 15px; border-radius: 50%; display: grid; place-items: center; font-size: 10px; color: #fff; }
+.br-stats span em { font-style: normal; margin-left: auto; padding-left: 4px; color: #c9b88e; font-size: 10px; }
+.br-stats .B i { background: #c8202e; } .br-stats .P i { background: #1f5fd0; } .br-stats .T i { background: #1a9a50; }
+.br-stats small { font-size: 9px; color: #a9987a; white-space: nowrap; }
+.br-board { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: none; }
+.br-board.wide { flex: 1 1 auto; overflow: hidden; }
+.br-board small { font-size: 9px; color: #c9b88e; letter-spacing: 1px; }
+.br-grid { display: grid; grid-template-columns: repeat(var(--cols), var(--cell)); grid-template-rows: repeat(6, var(--cell)); gap: 1px;
+  padding: 1px; border-radius: 4px; background-color: rgba(255, 250, 235, .94);
+  background-image: linear-gradient(rgba(150, 120, 60, .28) 1px, transparent 1px), linear-gradient(90deg, rgba(150, 120, 60, .28) 1px, transparent 1px);
+  background-size: calc(var(--cell) + 1px) calc(var(--cell) + 1px); }
+.br-bead { border-radius: 50%; display: grid; place-items: center; font-style: normal; font-size: calc(var(--cell) * .62); color: #fff; line-height: 1;
+  box-shadow: inset 0 -1px 0 rgba(0,0,0,.25); }
+.br-bead.B { background: radial-gradient(circle at 35% 30%, #ff6a6a, #c8202e 70%); }
+.br-bead.P { background: radial-gradient(circle at 35% 30%, #6aa8ff, #1f5fd0 70%); }
+.br-bead.T { background: radial-gradient(circle at 35% 30%, #5ae08a, #1a9a50 70%); }
+.br-ring { position: relative; border-radius: 50%; border: 2px solid; margin: 1px; }
+.br-ring.B { border-color: #c8202e; } .br-ring.P { border-color: #1f5fd0; }
+.br-ring s { position: absolute; left: -2px; right: -2px; top: 50%; height: 2px; margin-top: -1px; background: #1a9a50; transform: rotate(-45deg); text-decoration: none; }
+.br-ring b { position: absolute; right: -4px; bottom: -5px; font-size: 8px; color: #1a9a50; font-weight: 900; }
+.br .new { animation: br-new .7s ease-in-out infinite alternate; }
+@keyframes br-new { to { box-shadow: 0 0 0 2px rgba(255, 220, 90, .9), 0 0 8px 2px rgba(255, 220, 90, .9); } }
+
+/* where it hangs: over the 百家樂 table in play; at the foot of the hall's card while choosing */
+.cs-road { min-width: 0; display: flex; justify-content: center; }
+.cs-root.g-baccarat.land:not(.ph-choose) .cs-main { grid-template-rows: auto minmax(0, 1fr) 56px; }
+.cs-root.g-baccarat.por:not(.ph-choose) .cs-main { grid-template-rows: auto minmax(0, 1fr) 66px; }
+.cs-hallcard .cs-road { margin-top: auto; }
+.cs-hallcard .cs-road .br { width: 100%; padding: 5px 6px; gap: 6px; }
+.cs-hallcard:has(.cs-road) .cs-rule { display: none; }
+/* (over the hall card's room picture, which is positioned) */
+.cs-road { position: relative; z-index: 1; }
+.cs-hallcard .cs-road { flex: none; }
+/* 百家樂's choose layout: the felt's lower half only (the art's own printed card boxes would sit beside the drawn ones —
+   the user 2026-11-27 「莊閒那個是不是沒放在這個框裡面」) */
+.cs-root.lux .cs-tbl.t-baccarat { background-size: auto, 260% auto, auto !important; background-position: center, center 92%, center !important; }
+/* portrait: the hall card's board compact enough to show whole (its last line was cut) */
+.cs-root.por .cs-hallcard .cs-road .br { padding: 4px 6px; gap: 5px; }
+.cs-root.por .cs-hallcard .br-stats { gap: 0; font-size: 10px; min-width: 56px; }
+.cs-root.por .cs-hallcard .br-title { font-size: 11px; }
+.cs-root.por .cs-hallcard .br-stats span i { width: 12px; height: 12px; font-size: 8px; }
+.cs-root.por .cs-hallcard .br-board small { font-size: 8px; }

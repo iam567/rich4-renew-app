@@ -107,3 +107,48 @@
 .game.theme-cn .nw-scene.fate .nw-text::before { background: rgba(14, 18, 36, .94); box-shadow: 0 0 0 1.5px #c9a24a, 0 2px 6px rgba(0, 0, 0, .3); }
 .game.theme-cn .nw-scene.fate .nw-text > div { color: #fff4d8; }
 .game.theme-cn .nw-scene.fate .nw-text em { color: #ffd34a; }
+
+/* ---------------------------------------------------------------- 盛世起航's 南京城 (`.game.theme-cn.theme-ms`, the user 2026-12-06:
+   「股票那些頁面菜單什麼頁面都沒做專屬頁面，都得重做」): the lacquer skin in the early Ming way — 青花 (blue-and-white
+   porcelain) blue with gold: the message boxes 宣紙 with a cobalt rim, the title plaques and buttons cobalt glaze with gold
+   rims (否 in ink black), the sheets (查詢, 系統, 牙行 …) a deep 霽藍 board with gold edges and a thin white line inside.
+   (The news / fate boards keep the original frames until the map's own are painted: the .nw- rules above leave it out.) */
+.game.theme-ms .msg {
+  color: #1c2233;
+  background: radial-gradient(120% 90% at 50% 0%, #ffffff, #eef1f4 55%, #e3e8ee);
+  border-color: #1c4470;
+  box-shadow: 0 0 0 3px #f4f6f8, 0 0 0 5px #c9a24a, 0 12px 30px rgba(0, 0, 0, .45);
+}
+.game.theme-ms .msg::before { border-color: rgba(28, 68, 112, .4); }
+.game.theme-ms .msg-text { color: #1c2233; }
+.game.theme-ms .msg-text em, .game.theme-ms .msg-text b { color: #17479a; }
+.game.theme-ms .ribbon {
+  border-radius: 4px; border: 2px solid #f0cf72; color: #fff3c4; text-shadow: 0 2px 0 #0a1c38;
+  background: linear-gradient(#2f66ad 0%, #1c4682 55%, #123260 100%);
+  box-shadow: 0 0 0 2px #0c1f3e, 0 0 0 4px #c9a24a, 0 4px 10px rgba(0, 0, 0, .4);
+  font-family: "LXGW WenKai TC", "Kaiti TC", "STKaiti", serif; font-weight: 400; letter-spacing: 4px;
+}
+.game.theme-ms .candy {
+  color: #fff6d8; text-shadow: 0 1px 0 #0a1c38; border-color: #f0c860;
+  background: linear-gradient(#3472bd, #17406f);
+  box-shadow: 0 0 0 2px #0c1f3e, 0 4px 0 #0a1a34, 0 6px 10px rgba(0, 0, 0, .3);
+  font-family: "LXGW WenKai TC", var(--ui-font), serif;
+}
+.game.theme-ms .candy:active:not(:disabled) { box-shadow: 0 0 0 2px #0c1f3e, 0 1px 0 #0a1a34, 0 2px 4px rgba(0, 0, 0, .3); }
+.game.theme-ms .candy.no, .game.theme-ms .candy.ghost { color: #eef1f4; background: linear-gradient(#333b48, #12161d); border-color: #c9a24a; }
+.game.theme-ms .msg.sheet, .game.theme-ms .msg.stocks, .game.theme-ms .msg.rs-box {
+  color: #f2f5fa;
+  background:
+    radial-gradient(130% 80% at 50% 0%, rgba(120, 170, 235, .18), transparent 60%),
+    linear-gradient(#17335e, #0f2444 60%, #0a1830);
+  border-color: #e0b24a;
+  box-shadow: 0 0 0 3px #08142a, 0 0 0 6px #c9a24a, 0 12px 30px rgba(0, 0, 0, .5);
+}
+.game.theme-ms .msg.sheet::before, .game.theme-ms .msg.stocks::before, .game.theme-ms .msg.rs-box::before { border-color: rgba(235, 242, 252, .4); }
+.game.theme-ms .msg.sheet .msg-text, .game.theme-ms .msg.stocks .msg-text { color: #f2f5fa; }
+.game.theme-ms .stk-table { background: rgba(0, 0, 0, .28); border-color: rgba(200, 220, 250, .3); }
+.game.theme-ms .stk-trade { background: rgba(4, 10, 24, .65); }
+.game.theme-ms .stk-trade-box { background: linear-gradient(#17335e, #0a1830); }
+/* 南京城's 邸報 card: its frame is pale blue-and-white porcelain, so the title is cobalt on a light glow (white was lost on it) */
+.game.theme-ms .nw-scene.news .nw-title { color: #0f3a94; text-shadow: 0 0 5px #fff, 0 0 5px #fff, 0 1px 0 #fff; }
+

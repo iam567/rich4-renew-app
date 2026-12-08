@@ -1,6 +1,7 @@
 /** 在線更新 (update.ts): only the changed files are fetched, each checked by its hash; the new version is named last. */
-import { createHash } from 'node:crypto';
+import { createHash, generateKeyPairSync, sign as nodeSign } from 'node:crypto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { latestText, manifestText } from './update-sig';
 
 const h = (s: string) => createHash('sha256').update(s).digest('hex').slice(0, 32);
 const files = new Map<string, Uint8Array>();
@@ -185,5 +186,111 @@ describe('在線更新', () => {
     const { confirmStart } = await import('./update');
     await confirmStart();
     expect([...files.keys()]).toEqual([]);
+  });
+});
+
+/**
+ * Through a 私服 (the user 2026-11-28: 「在線更新（主服務器）連不上的話，就去私服更新」): the update server not reached, the
+ * 私服 this player is on, then those they have been on, then their 收藏 — the first with a latest file we signed; its
+ * version's list must be signed too; the files come from that 私服, each by its hash.
+ */
+describe('在線更新 through a 私服', () => {
+  const { privateKey, publicKey } = generateKeyPairSync('ed25519');
+  const pub = publicKey.export({ type: 'spki', format: 'der' }).subarray(-32).toString('base64');
+  const signL = (l: object) => ({ ...l, sig: nodeSign(null, Buffer.from(latestText('', 'latest-2.json', l)), privateKey).toString('base64') });
+  const signM = (m: typeof next) => ({ ...m, sig: nodeSign(null, Buffer.from(manifestText('', m)), privateKey).toString('base64') });
+  const local = new Map<string, string>();
+  const storage = { getItem: (k: string) => local.get(k) ?? null, setItem: (k: string, v: string) => void local.set(k, v), removeItem: (k: string) => void local.delete(k) };
+
+  /** The update server down; each 私服 (by address) answers its latest file and list as given (undefined: not at all). */
+  function world(servers: Record<string, { latest?: object; list?: object; files?: boolean }>, real: 'down' | object = 'down') {
+    vi.stubGlobal('localStorage', storage);
+    vi.stubGlobal('fetch', async (url: string) => {
+      const u = String(url);
+      asked.push(u);
+      const json = (o: unknown) => new Response(JSON.stringify(o), { status: 200 });
+      if (u.endsWith('/update-base.json')) return json(own);
+      if (u.startsWith('https://')) { if (real === 'down') throw new TypeError('network'); if (u.endsWith('/latest-2.json')) return json(real); return new Response('', { status: 404 }); }
+      const m = /^http:\/\/([^/]+)\/u\/(.*)$/.exec(u);
+      const s = m && servers[m[1]];
+      if (!s) throw new TypeError('unreachable');
+      if (m![2] === 'latest-2.json' && s.latest) return json(s.latest);
+      if (m![2] === `m/${NEXT}.json` && s.list) return json(s.list);
+      const f = /^f\/([0-9a-f]{32})$/.exec(m![2])?.[1];
+      if (f && s.files && served[f] !== undefined) return new Response(served[f], { status: 200 });
+      return new Response('', { status: 404 });
+    });
+  }
+  const load = async () => {
+    (await import('./update-sig')).updateKey.b64 = pub;
+    return import('./update');
+  };
+  /** This player: on 私服 A now, has been on B then C, starred D. */
+  const player = () => {
+    local.set('rich4.party.mode', JSON.stringify({ addr: 'a.example:8842', name: 'A 服' }));
+    local.set('rich4.party.servers', JSON.stringify([{ addr: 'b.example:8842', name: '', at: 2 }, { addr: 'c.example:9000', name: 'C 服', at: 1 }, { addr: 'a.example:8842', name: 'A 服', at: 0 }]));
+    local.set('rich4.party.srvfav', JSON.stringify([{ addr: 'd.example:8842', name: 'D 服' }]));
+  };
+  afterEach(() => { local.clear(); files.clear(); asked.length = 0; vi.unstubAllGlobals(); vi.resetModules(); });
+
+  it('asks the one this player is on, then those they were on, then their 收藏; takes the first with a signed latest file', async () => {
+    player();
+    const good = signL({ version: NEXT, shell: 1, notes: ['新東西'] });
+    world({
+      'a.example:8842': { latest: { version: NEXT, shell: 1 } },                     // unsigned: refused
+      'b.example:8842': { latest: { ...good, notes: ['到別的地方下載'] } },           // changed after signing: refused
+      'c.example:9000': { latest: good, list: signM(next), files: true },
+      'd.example:8842': { latest: good },
+    });
+    const u = await load();
+    expect(await u.serversToAsk()).toEqual([{ addr: 'a.example:8842', name: 'A 服' }, { addr: 'b.example:8842', name: '' }, { addr: 'c.example:9000', name: 'C 服' }, { addr: 'd.example:8842', name: 'D 服' }]);
+    expect(await u.checkUpdate()).toEqual({ kind: 'ready', version: NEXT, notes: ['新東西'] });
+    expect(u.updateVia()).toEqual({ addr: 'c.example:9000', name: 'C 服' });
+    expect(asked.filter(a => a.endsWith('/latest-2.json'))).toEqual(['https://rich.areu.pro/u/latest-2.json', ...['a.example:8842', 'b.example:8842', 'c.example:9000', 'd.example:8842'].map(a => `http://${a}/u/latest-2.json`)]);
+    // the list and the files from that same 私服
+    await u.applyUpdate(NEXT, () => {});
+    expect(asked.filter(a => /\/(m|f)\//.test(a)).every(a => a.startsWith('http://c.example:9000/u/'))).toBe(true);
+    expect(new TextDecoder().decode(files.get('current'))).toBe(NEXT);
+  });
+
+  it('a 私服 whose list is not signed (or was changed): nothing downloaded, nothing switched', async () => {
+    player();
+    const good = signL({ version: NEXT, shell: 1 });
+    world({ 'a.example:8842': { latest: good, list: next, files: true } });
+    let u = await load();
+    expect((await u.checkUpdate()).kind).toBe('ready');
+    await expect(u.applyUpdate(NEXT, () => {})).rejects.toThrow();
+    expect(asked.some(a => a.includes('/f/'))).toBe(false);
+    vi.resetModules(); asked.length = 0;
+    const evil = { ...signM(next), files: { ...next.files, 'index.html': [h('evil'), 4] } };
+    world({ 'a.example:8842': { latest: good, list: evil, files: true } });
+    u = await load();
+    await u.checkUpdate();
+    await expect(u.applyUpdate(NEXT, () => {})).rejects.toThrow();
+    expect(files.has('current')).toBe(false);
+  });
+
+  it('the update server answering (also with no newer version): no 私服 asked; its unsigned files still count', async () => {
+    player();
+    world({ 'a.example:8842': { latest: signL({ version: NEXT, shell: 1 }) } }, { version: RUN, shell: 1 });
+    let u = await load();
+    expect(await u.checkUpdate()).toEqual({ kind: 'none' });
+    expect(asked.some(a => a.startsWith('http://'))).toBe(false);
+    vi.resetModules();
+    world({}, { version: NEXT, shell: 1 });
+    u = await load();
+    expect((await u.checkUpdate()).kind).toBe('ready');
+    expect(u.updateVia()).toBe(null);
+  });
+
+  it('no 私服 known, or none answering with a signed file: as before (nothing to offer)', async () => {
+    world({});
+    expect(await (await load()).checkUpdate()).toEqual({ kind: 'none' });
+    vi.resetModules();
+    player();
+    world({ 'a.example:8842': { latest: { version: NEXT, shell: 1 } } });
+    const u = await load();
+    expect(await u.checkUpdate()).toEqual({ kind: 'none' });
+    expect(u.updateVia()).toBe(null);
   });
 });

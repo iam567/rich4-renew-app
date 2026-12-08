@@ -88,4 +88,21 @@ describe('狀態條 (ui/statuses.ts)', () => {
     }
     expect(checked).toBeGreaterThan(3);
   });
+  // 盛世起航 at sea (the user 2026-12-06): the 塘報 in force, seen without putting in at a port
+  const seaFile = fileURLToPath(new URL('../../../editor/site/assets/remake/sea.json', import.meta.url));
+  it.skipIf(!existsSync(seaFile))('at sea the 塘報 in force are in the list, each with its days left', async () => {
+    const { SEA_MAP, ShengshiSeaRules } = await import('../core/shengshi');
+    const g = new Game({ mapId: SEA_MAP, players: [0, 4, 9, 11].map(c => ({ character: c, human: false })), fundIndex: 1, traffic: 0, landLimitIndex: 0,
+      daysLimitIndex: 0, victoryIndex: 0, startDate: pack(2026, 12, 2), seed: 5 }, parseBoard(JSON.parse(readFileSync(seaFile, 'utf8')) as RawMap));
+    const r = g.rules as InstanceType<typeof ShengshiSeaRules>;
+    expect(timedStatuses(g).filter(s => s.key.startsWith('ss-news'))).toEqual([]);
+    const f = r.tangbao(g.players[0]);
+    for (let s = f.next(); !s.done; s = f.next(true as never)) { /* the board shown, nothing asked */ }
+    const news = timedStatuses(g).filter(s => s.key.startsWith('ss-news'));
+    expect(news.length).toBe(1);
+    expect(news[0].text.startsWith('塘報 ')).toBe(true);
+    expect(news[0].left).toBe(r.newsList()[0].days);
+    expect(news[0].unit).toBe('天');
+  });
+
 });

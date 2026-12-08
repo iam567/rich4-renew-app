@@ -1,0 +1,36 @@
+/* 盛世起航 · the course picked on the map (ss-course.ts), in the bright red-and-gold look of the counters (ss-desk.css):
+   a round arrow on the water for every way out, a small cream tag with where it leads, a pill counting down */
+.ssc { position: absolute; inset: 0; z-index: 50; pointer-events: none; }
+.ssc .ssc-way { position: absolute; width: 52px; height: 52px; margin: -26px 0 0 -26px; padding: 0; background: none; border: 0; pointer-events: auto; cursor: pointer; font: inherit;
+  -webkit-tap-highlight-color: transparent; animation: ssc-pop .3s ease-out backwards; }
+/* the arrow: a red lacquer disc with a gold rim, turned the way the lane leaves; it nudges that way (the user 2026-12-08:
+   「圓形箭頭 能不能再小一號」: 66 px → 52) */
+.ssc-arrow { position: absolute; inset: 0; transform: rotate(var(--deg, 0deg)); }
+.ssc-arrow::before { content: ''; position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(circle at 50% 32%, #ff7a5c, #d8322d 55%, #a3161c);
+  border: 3px solid #ffd98a; box-shadow: 0 0 0 2px rgba(120, 20, 20, .55), 0 0 14px rgba(255, 220, 120, .95), 0 5px 9px rgba(60, 10, 0, .45);
+  animation: ssc-nudge .8s ease-in-out infinite alternate; }
+.ssc-arrow i { position: absolute; inset: 10px; background: linear-gradient(#fffbe6, #ffe08a); filter: drop-shadow(0 2px 0 rgba(110, 10, 10, .55));
+  clip-path: polygon(50% 0, 96% 50%, 68% 50%, 68% 100%, 32% 100%, 32% 50%, 4% 50%); animation: ssc-nudge .8s ease-in-out infinite alternate; }
+@keyframes ssc-nudge { from { transform: translateY(2px); } to { transform: translateY(-4px); } }
+@keyframes ssc-pop { from { opacity: 0; transform: scale(.4); } 70% { transform: scale(1.12); } }
+.ssc .ssc-way:active .ssc-arrow::before, .ssc .ssc-way.lit .ssc-arrow::before { background: radial-gradient(circle at 50% 32%, #ffc16b, #f0652d 55%, #c22a1c); box-shadow: 0 0 0 2px rgba(120, 20, 20, .55), 0 0 22px #fff3a0, 0 5px 9px rgba(60, 10, 0, .45); }
+.ssc .ssc-way:active { transform: scale(.92); }
+/* a gate still shut: the same arrow, duller */
+.ssc-way.shut .ssc-arrow::before { background: radial-gradient(circle at 50% 32%, #b9a48f, #8a6f5a 55%, #5c463a); border-color: #e3cfa0; }
+/* the tag: on the far side of the ship (under the arrow; over it when the arrow points up), never wider than its words */
+.ssc-tag { position: absolute; left: 50%; top: calc(100% + 4px); transform: translateX(-50%); display: flex; align-items: baseline; gap: 5px; padding: 2px 10px 3px; white-space: nowrap;
+  color: #4a2c12; background: #fff8ea; border: 2px solid #f1d9a6; border-radius: 999px; box-shadow: 0 3px 7px rgba(80, 40, 0, .35); }
+.ssc-way.up .ssc-tag { top: auto; bottom: calc(100% + 4px); }
+.ssc-tag b { font-size: 15px; font-weight: 800; }
+.ssc-tag b em { font-style: normal; font-size: 12px; margin-left: 2px; }
+.ssc-tag small { font-size: 12px; color: #8a6a45; }
+.ssc-way.unknown .ssc-tag b { color: #7a6a58; }
+.ssc-way.ssc-gate .ssc-tag b { color: #1f4f8a; }
+.ssc-way.shut .ssc-tag b { color: #a03a2a; }
+/* the countdown: a small red pill over the foot of the map, its gold line running out */
+.ssc-bar { position: absolute; left: 50%; bottom: 46px; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 4px 8px 5px 16px; overflow: hidden; white-space: nowrap;
+  color: #fff3cf; font-size: 15px; font-weight: 700; letter-spacing: 2px; background: linear-gradient(#e8473c, #b01d22); border: 2px solid #ffd98a; border-radius: 999px;
+  box-shadow: 0 3px 0 #8f1418, 0 6px 12px rgba(120, 20, 20, .3); }
+.ssc-bar b { min-width: 24px; height: 24px; line-height: 24px; text-align: center; letter-spacing: 0; font-size: 16px; color: #b01d22; background: #fff3cf; border-radius: 50%; }
+.ssc-bar i { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: #ffd98a; transform-origin: 0 50%; animation: ssc-run 5s linear forwards; }
+@keyframes ssc-run { to { transform: scaleX(0); } }

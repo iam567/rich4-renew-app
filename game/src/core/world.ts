@@ -1478,7 +1478,7 @@ export class World implements WorldHooks {
       for (const [i, c] of this.cities.entries()) {
         if (!this.finale.runs(i)) continue;
         yield* this.onCity(i, c.objects.monthly());
-        yield* this.onCity(i, c.blackMarket.monthly());
+        if (!c.noMarket) yield* this.onCity(i, c.blackMarket.monthly());   // (大富翁城: no 黑市)
         c.monthsElapsed += 1;
       }
       this.oneChest();

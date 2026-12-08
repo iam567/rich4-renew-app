@@ -17,6 +17,7 @@ import { problemList, type Problem } from './check';
 import { autoFix, joinEnds as joinRoadEnds } from './fix';
 import { randomize, THEMES } from './random';
 import { rulesSheet } from './rules';
+import { plotsSheet } from './plots';
 import { ORIG_PIECES, PIECE_TABS, pieceThumb, piecesOf, type PieceKind, type PieceTab } from './pieces';
 import { deckSheet } from './deck';
 import { companySlots, stockNames, stockSheet } from './stocks';
@@ -320,7 +321,7 @@ const CO_ITEM = 200;
 const isLotItem = (sq: number) => sq === LOT_SMALL || sq === LOT_BIG || sq >= CO_ITEM;
 const itemKind = (sq: number): 0 | 1 | 2 => (sq === LOT_SMALL ? 0 : sq === LOT_BIG ? 1 : 2);
 
-interface Snapshot { cells: Uint8Array; nodes: string; lots: string; streets: string; things: string; light: string; tex: string; wood: string; deck: string; stocks: string; switches: string; nextId: number }
+interface Snapshot { cells: Uint8Array; nodes: string; lots: string; streets: string; things: string; light: string; tex: string; wood: string; deck: string; stocks: string; switches: string; plots: string; nextId: number }
 
 export function openEditor(app: HTMLElement, m: MakerMap, back: () => void, play: (s: GameSettings) => void) {
   setLastMap(m.id);
@@ -446,14 +447,14 @@ export function openEditor(app: HTMLElement, m: MakerMap, back: () => void, play
   };
 
   // -------------------------------------------------- changes: a snapshot before each, saved by itself after
-  const snap = (): Snapshot => ({ cells: m.cells.slice(), nodes: JSON.stringify(m.nodes), lots: JSON.stringify(m.lots), streets: JSON.stringify(m.streets), things: JSON.stringify(m.things), light: JSON.stringify(m.light ?? null), tex: JSON.stringify(m.tex ?? null), wood: JSON.stringify(m.wood ?? null), deck: JSON.stringify(m.deck ?? null), stocks: JSON.stringify(m.stocks ?? null), switches: JSON.stringify(m.switches ?? null), nextId: m.nextId });
-  const restore = (s: Snapshot) => { m.cells = s.cells.slice(); m.nodes = JSON.parse(s.nodes); m.lots = JSON.parse(s.lots); m.streets = JSON.parse(s.streets); m.things = JSON.parse(s.things); m.light = JSON.parse(s.light) ?? undefined; m.tex = JSON.parse(s.tex) ?? undefined; m.wood = JSON.parse(s.wood) ?? undefined; m.deck = JSON.parse(s.deck) ?? undefined; m.stocks = JSON.parse(s.stocks) ?? undefined; m.switches = JSON.parse(s.switches) ?? undefined; m.nextId = s.nextId; };
+  const snap = (): Snapshot => ({ cells: m.cells.slice(), nodes: JSON.stringify(m.nodes), lots: JSON.stringify(m.lots), streets: JSON.stringify(m.streets), things: JSON.stringify(m.things), light: JSON.stringify(m.light ?? null), tex: JSON.stringify(m.tex ?? null), wood: JSON.stringify(m.wood ?? null), deck: JSON.stringify(m.deck ?? null), stocks: JSON.stringify(m.stocks ?? null), switches: JSON.stringify(m.switches ?? null), plots: JSON.stringify(m.plots ?? null), nextId: m.nextId });
+  const restore = (s: Snapshot) => { m.cells = s.cells.slice(); m.nodes = JSON.parse(s.nodes); m.lots = JSON.parse(s.lots); m.streets = JSON.parse(s.streets); m.things = JSON.parse(s.things); m.light = JSON.parse(s.light) ?? undefined; m.tex = JSON.parse(s.tex) ?? undefined; m.wood = JSON.parse(s.wood) ?? undefined; m.deck = JSON.parse(s.deck) ?? undefined; m.stocks = JSON.parse(s.stocks) ?? undefined; m.switches = JSON.parse(s.switches) ?? undefined; m.plots = JSON.parse(s.plots) ?? undefined; m.nextId = s.nextId; };
   let before: Snapshot | null = null;
   const begin = () => { before = snap(); };
   const commit = () => {
     if (!before) return;
     const now = snap();
-    if (now.nodes === before.nodes && now.lots === before.lots && now.streets === before.streets && now.things === before.things && now.light === before.light && now.tex === before.tex && now.wood === before.wood && now.deck === before.deck && now.stocks === before.stocks && now.switches === before.switches && now.cells.every((v, i) => v === before!.cells[i])) { before = null; return; }
+    if (now.nodes === before.nodes && now.lots === before.lots && now.streets === before.streets && now.things === before.things && now.light === before.light && now.tex === before.tex && now.wood === before.wood && now.deck === before.deck && now.stocks === before.stocks && now.switches === before.switches && now.plots === before.plots && now.cells.every((v, i) => v === before!.cells[i])) { before = null; return; }
     undo.push(before);
     if (undo.length > 120) undo.shift();
     redo.length = 0;
@@ -1329,7 +1330,7 @@ export function openEditor(app: HTMLElement, m: MakerMap, back: () => void, play
     const sec = (title: string, bs: [string, string][]) => `<h4>${title}</h4><div class="mk-menu-grid">${bs.map(([k, t]) => `<button class="candy" data-m="${k}">${t}</button>`).join('')}</div>`;
     ov.innerHTML = `<div class="msg sheet mk-menu"><div class="ribbon">選單</div>
       ${sec('地圖', [['random', '隨機創建'], ['rename', '改名字'], ['fit', '看整張地圖']])}
-      ${sec('玩法', [['deck', '新聞命運卡'], ['stocks', '股票'], ['rules', '特殊規則']])}
+      ${sec('玩法', [['deck', '新聞命運卡'], ['stocks', '股票'], ['plots', '大型用地'], ['rules', '特殊規則']])}
       ${sec('外觀', [['wood', '樹林樣式'], ['tex', '地面紋理'], ['light', '光影設定']])}
       <div class="mk-menu-grid two"><button class="candy" data-m="grid">${gl.grid ? '隱藏格線' : '顯示格線'}</button><button class="candy" data-m="publish">${m.published ? '更新到創作樂園' : '發布到創作樂園'}</button></div>
       <div class="mk-menu-grid two"><button class="candy ghost" data-m="close">繼續畫</button><button class="candy no" data-m="quit">存檔並離開</button></div></div>`;
@@ -1345,12 +1346,13 @@ export function openEditor(app: HTMLElement, m: MakerMap, back: () => void, play
       if (k === 'publish') {
         // only a map its maker has won on, as it is now (the user 2026-11-12); the maker's name goes with it
         if (notOwn(m)) { audio.ui('error'); void uiAlert(`${fromSample(m) ? '示例地圖「梨園萊陽」' : '從創作樂園下載的地圖'}和用它改出來的地圖可以自己玩，但不能發布到創作樂園。\n想發布的話，用「新建地圖」或「隨機創建」做一張自己的地圖吧！`); return; }
-        if (!cleared(m)) { audio.ui('error'); void uiAlert('要先用「試玩」把這張地圖玩到有一位玩家破產（或玩贏一局），才能發布到創作樂園。\n之後如果又改了格子、地塊、街道、卡片、股票或特殊規則，要再試玩一次。'); return; }
+        if (!cleared(m)) { audio.ui('error'); void uiAlert('要先用「試玩」把這張地圖玩到有一位玩家破產（或玩贏一局），才能發布到創作樂園。\n之後如果又改了格子、地塊、街道、卡片、股票、大型用地或特殊規則，要再試玩一次。'); return; }
         publishSheet();
       }
       if (k === 'stocks') { begin(); stockSheet(root, m, () => { commit(); begin(); }); }
       if (k === 'deck') { begin(); deckSheet(root, m, () => { commit(); begin(); }); }
       if (k === 'rules') { begin(); rulesSheet(root, m, () => { commit(); begin(); }); }
+      if (k === 'plots') { begin(); plotsSheet(root, m, () => { commit(); begin(); }); }
       if (k === 'grid') { gl.grid = !gl.grid; dirty(); }
       if (k === 'fit') { fit(); dirty(); }
       if (k === 'rename') {

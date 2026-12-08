@@ -4,6 +4,10 @@
  * rotate buttons. Tapping looks at that spot; tapping it again (or the frame) goes back to following.
  * 重慶 (docs/rules/33 §1): 一層 / 二層 / 三層 buttons top right pick the level the board shows; the small map shows
  * that level too (the ones under it darker, nothing above it).
+ * 盛世起航 (the user 2026-12-06: 「小地圖的右上角有一個海上和城區的切換的按鈕」): 城區 / 海上 buttons — at the bottom right, since
+ * the chart's top right corner is 南京港 itself — the half on
+ * screen lit, each with how many players are on it; the other one asks main.ts to bring that half up (the map and this
+ * small map both; under the clouds as the map is).
  */
 import { CHARACTERS } from '../core/characters';
 import type { Game } from '../core/game';
@@ -24,6 +28,8 @@ export class Minimap {
   /** 重慶: the picture of a level looked at (main.ts), used over `ground`. */
   groundFor: ((level: number) => CanvasImageSource) | null = null;
   private levelBtns: HTMLButtonElement[] = [];
+  private halfBtns: HTMLButtonElement[] = [];
+  private halves: { sea: boolean; count: () => [number, number] } | null = null;
 
   /** `ground`: the picture under the marks (the original ground, or the 1× preview of a redrawn style). */
   constructor(readonly game: Game, readonly bank: SpriteBank, readonly view: BoardView, public ground: CanvasImageSource) {
@@ -55,6 +61,16 @@ export class Minimap {
       this.el.append(...this.levelBtns);
       view.levelListeners.add(() => this.update());
     }
+    // 盛世起航 · 航海圖: the clouds open here as on the board (ui/sea-fog.ts); a closed small map stops listening.
+    if (view.art.sea) {
+      let shown = false;
+      const on = () => {
+        if (this.el.isConnected) shown = true;
+        else if (shown) { view.fogListeners.delete(on); return; }
+        this.update();
+      };
+      view.fogListeners.add(on);
+    }
     this.heads = CHARACTERS.map(c => {
       const im = new Image();
       const a = bank.art('Data', 2, c.id);
@@ -84,6 +100,7 @@ export class Minimap {
     // 重慶: only the level looked at (and what is under it); marks and heads above it left out, under it faded.
     const lv = b.levels, seen = lv ? this.view.levelShown || this.view.viewLevel() : 0;
     for (const [i, btn] of this.levelBtns.entries()) btn.classList.toggle('on', i + 1 === seen);
+    if (this.halves) { const n = this.halves.count(), off = !n[0] && this.halves.sea; for (const [i, btn] of this.halfBtns.entries()) { btn.hidden = off; const c = btn.lastElementChild!, s = n[i] ? String(n[i]) : ''; if (c.textContent !== s) c.textContent = s; } }
     const levelOf = (ref: number) => !lv ? 0 : ref > 6000 ? lv.companies[ref - 6001] : ref > 4000 ? lv.facilities[ref - 4001] : ref > 2000 ? lv.lands[ref - 2001] : lv.ramp.includes(ref) ? 1 : lv.node[ref - 1] ?? 1;
     const shade = (ref: number) => { const k = levelOf(ref); ctx.globalAlpha = !lv || k === seen ? 1 : k < seen ? 0.45 : 0; return ctx.globalAlpha > 0; };
     ctx.drawImage(seen && this.groundFor ? this.groundFor(seen) : this.ground, 0, 0, SIZE, SIZE);
@@ -108,8 +125,11 @@ export class Minimap {
       ctx.restore();
     };
     for (const l of b.lands) if (l.owner) mark(l.id + 2000, l.x, l.y, l.owner, false);
-    for (const f of b.facilities) if (f.owner) mark(f.id + 4000, f.x, f.y, f.owner, true);
+    // (heldBy: 盛世起航's villages — whose 村長 it is, core/shengshi-voyage.ts seaView; the user 2026-12-08: 「地圖上村子被誰
+    // 佔領了，應該地塊顯示對應的顏色」)
+    for (const f of b.facilities) if (f.heldBy || f.owner) mark(f.id + 4000, f.x, f.y, f.heldBy || f.owner, true);
     for (const c of b.companies) if (c.controller) mark(c.id + 6000, c.x, c.y, c.controller, true);
+    this.view.seaFog?.drawMini(ctx, K);
     // Players' heads.
     for (const p of g.players) {
       if (!p.placed || p.bankrupt || g.offRoad(p)) continue;
@@ -140,6 +160,24 @@ export class Minimap {
       ctx.strokeStyle = '#ff2020'; ctx.lineWidth = 1.2;
       ctx.strokeRect(this.looking.x * K - 15, this.looking.y * K - 15, 30, 30);
     }
+  }
+
+  /**
+   * 盛世起航's two halves: `sea` the one on screen, `count` the players in the city and at sea, `pick` the other one asked for.
+   */
+  setHalves(h: { sea: boolean; count: () => [number, number]; pick: (sea: boolean) => void }) {
+    this.halves = h;
+    this.halfBtns = ['城區', '海上'].map((name, i) => {
+      const b = document.createElement('button');
+      b.className = 'mm-lv mm-half';
+      b.style.right = `${3 + (1 - i) * 46}px`;
+      b.innerHTML = `${name}<i></i>`;
+      b.classList.toggle('on', h.sea === (i === 1));
+      b.onclick = e => { e.stopPropagation(); if (h.sea !== (i === 1)) h.pick(i === 1); };
+      return b;
+    });
+    this.el.append(...this.halfBtns);
+    this.update();
   }
 
   /** The camera went back to following (a new turn). */

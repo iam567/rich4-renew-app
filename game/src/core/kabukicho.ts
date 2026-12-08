@@ -826,7 +826,7 @@ export class KabukichoRules implements MapRules {
         if (who < 0) {
           // Picked on the map like the missiles (the user 2026-10-18): a glowing spot on everyone who can ride — oneself
           // and every rival on the road (not in hospital / prison / away, not already holding a taxi), anywhere on the map.
-          const cands = g.players.filter(q => q.whoPlays && q.placed && !g.offRoad(q) && (q.id === p.id ? !this.s.roll[p.id] && !taxiBound : !(this.s.taxi[q.id] > 0))).map(q => q.id);
+          const cands = g.players.filter(q => q.whoPlays && q.placed && !g.offRoad(q) && (q.id === p.id ? !this.s.roll[p.id] && !taxiBound : !(this.s.taxi[q.id] > 0) && !g.teammates(p, q))).map(q => q.id);
           if (g.isHuman(p)) {
             const spots = cands.map(id => ({ at: 'actor' as const, id, label: id === p.id ? `${g.name(id)}（自己）` : g.name(id) }));
             const i = Number(yield ask({ t: 'pick-map', p: p.id, title: '計程車券（自己或對手）', spots, cancellable: true }));
@@ -919,7 +919,7 @@ export class KabukichoRules implements MapRules {
       const l = landOf(g.board, n), f = facilityOf(g.board, n);
       return !!((l && l.owner === me && l.level >= 3) || (f && f.owner === me && f.level >= 3));
     };
-    const cands = g.players.filter(q => q.id !== p.id && q.whoPlays && q.placed && !g.offRoad(q) && !(this.s.taxi[q.id] > 0) && this.s.gang.holder !== q.id);
+    const cands = g.players.filter(q => q.id !== p.id && q.whoPlays && q.placed && !g.offRoad(q) && !(this.s.taxi[q.id] > 0) && this.s.gang.holder !== q.id && !g.teammates(p, q));
     let best: Player | undefined, bestW = -1;
     for (const q of cands) {
       let near = 0, far = 0;

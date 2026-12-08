@@ -118,6 +118,8 @@ export class Finale extends CasinoRules implements WorldHooks {
     const [lo, hi] = FINALE_FEE[Math.max(1, Math.min(5, level))];
     return (lo + rng.below(hi - lo + 1)) * FINALE_CHIP * this.blind();
   }
+  /** The big prizes of 拉霸機 / 骰寶 from the house (the user 2026-11-26: 「大富豪模式的資金池從無限的電腦獎池裡抽」). */
+  get housePool(): boolean { return this.active; }
   /** Chips only once the finale starts (before it the city is an ordinary one of the world, unplayed). */
   get chipsOnly(): boolean { return this.active; }
 
@@ -153,6 +155,8 @@ export class Finale extends CasinoRules implements WorldHooks {
    */
   *landSquare(g: Game, p: Player, n: BoardNode): Flow<boolean> {
     if (!this.active || g !== this.game()) return false;
+    // 拉霸機 / 骰寶 (重做, 19 §15): their big prizes from the house here (no deposits in the finale)
+    if (yield* this.casinoSquare(g, p, n)) return true;
     const mult = this.blind();
     const coupon = FINALE_COUPON[n.event];
     if (coupon) {

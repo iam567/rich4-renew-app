@@ -22,3 +22,10 @@
 .cnm-qm .cnm-tag { top: -30px; height: 52px; aspect-ratio: 347 / 101; padding: 0 0 2px; display: flex; align-items: center; justify-content: center;
   border: 0; border-radius: 0; background: var(--qm-tag) center / 100% 100% no-repeat; text-shadow: 0 2px 0 #3e0804; }
 .cnm-qm .cnm-head b { color: #8e1a12; }
+/* 盛世起航's 事件 squares (data.set 'sea'): a wider card in the chart's blue, the picture landscape (776 × 502) */
+.cnm-sea .cnm-card { width: 440px; margin-left: -220px; border-color: #1f4f7a; background: radial-gradient(120% 90% at 50% 0%, #fbfdff, #dcebf3);
+  box-shadow: 0 0 0 4px #e0b24a, 0 0 0 7px #12324f, 0 14px 26px rgba(0, 0, 0, .55); }
+.cnm-sea .cnm-tag { color: #fff3d0; background: linear-gradient(#2f6fa3, #17456e); border-color: #f0c860; }
+.cnm-sea .cnm-pic { width: 396px; height: 256px; background-color: #b9cfdc; box-shadow: inset 0 0 0 3px rgba(23, 69, 110, .5), 0 2px 6px rgba(0, 0, 0, .25); }
+.cnm-sea .cnm-head b { font-size: 36px; color: #17456e; }
+.cnm-sea .cnm-text { font-size: 21px; line-height: 1.5; color: #2a3a48; text-wrap: balance; }   /* (no lone 「段。」 on a second line) */

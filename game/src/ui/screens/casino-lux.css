@@ -1,0 +1,177 @@
+/*
+ * 大富翁城 重做's luxury hall (the user 2026-11-26: 「賭廳也畫得帥一點」) over the cartoon casino (casino.css): the table art
+ * from above as the whole page in play (tools/tycoon-art/casino_room.py), the VIP room while choosing, black glass
+ * panels with gold trim, the felt drawn by the art (no cartoon oval).
+ */
+.cs-scene .pl-stage { background: #0c0a08; border-radius: 22px; box-shadow: 0 0 0 2px #f6e3a1, 0 0 0 5px #a87a26, 0 0 0 7px #2a1c08, 0 24px 48px rgba(0,0,0,.65); }
+.cs-root.lux { --ink: #120c04; --gold: #f1cf73; --glass: linear-gradient(180deg, rgba(22, 18, 12, .88), rgba(8, 6, 4, .9)); border-radius: 22px; }
+.cs-root.lux .cs-bg { background-color: #0b0805; }
+.cs-root.lux .cs-bg i { position: absolute; inset: 0; background: center / cover no-repeat; }
+.cs-root.lux.por:not(.ph-choose) .cs-bg i { inset: auto; left: 50%; top: 50%; width: 880px; height: 500px; transform: translate(-50%, -50%) rotate(90deg); }
+.cs-root.lux .cs-bg::after { background: radial-gradient(130% 100% at 50% 50%, transparent 55%, rgba(0,0,0,.5)); }
+.cs-root.lux.ph-choose .cs-bg::after { background: linear-gradient(rgba(0,0,0,.42), rgba(0,0,0,.62)); }
+
+/* the title plate and the two players: black glass, gold */
+.cs-root.lux .cs-plate { background: var(--glass); border: 1px solid rgba(241, 207, 115, .7); border-radius: 14px; box-shadow: 0 6px 16px rgba(0,0,0,.5), inset 0 1px 0 rgba(255, 240, 190, .2); }
+.cs-root.lux .cs-sign { -webkit-text-stroke: 0; text-shadow: none; letter-spacing: 3px; background: linear-gradient(#fff6cf, #f1cf73 45%, #b07a1e 70%, #f7df8f);
+  -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 2px 0 rgba(0,0,0,.7)); }
+.cs-root.lux .cs-lv { color: #2a1804; border: 1px solid #fff2bf; background: linear-gradient(#fff1b0, #f1cf73 50%, #c4902c); }
+.cs-root.lux .cs-caps { color: #d9c79a; } .cs-root.lux .cs-caps b { color: var(--gold); text-shadow: none; }
+.cs-root.lux .cs-face { border: 2px solid var(--gold); box-shadow: 0 0 0 1px #000, 0 4px 10px rgba(0,0,0,.6); }
+.cs-root.lux .cs-np { background: rgba(8, 6, 4, .8); border: 1px solid rgba(241, 207, 115, .7); border-radius: 10px; text-shadow: none; }
+.cs-root.lux .cs-np i { color: #d9c79a; }
+.cs-root.lux .cs-bubble { border: 1px solid var(--gold); background: #fff8e0; }
+
+/* the felt is the art's own */
+.cs-root.lux .cs-felt { border: 0; box-shadow: none; background: none !important; }
+.cs-root.lux .cs-note { color: #fff3c8; -webkit-text-stroke: 0; text-shadow: 0 2px 4px #000, 0 0 12px rgba(0,0,0,.8); }
+.cs-root.lux .cs-who { background: rgba(8, 6, 4, .78); border: 1px solid rgba(241, 207, 115, .7); color: #f7ecd0; }
+.cs-root.lux .cs-total { text-shadow: 0 2px 4px #000; }
+.cs-root.lux .cs-shoe { filter: drop-shadow(0 6px 8px rgba(0,0,0,.6)); }
+.cs-root.lux .cs-card.img { box-shadow: 0 2px 0 rgba(0,0,0,.35), 0 8px 16px rgba(0,0,0,.55); }
+.cs-root.lux .cs-card.back { filter: drop-shadow(0 6px 10px rgba(0,0,0,.55)); }
+
+/* the bar under the table and its buttons */
+.cs-root.lux .cs-bar { padding: 6px 10px; border-radius: 14px; background: var(--glass); border: 1px solid rgba(241, 207, 115, .55); box-shadow: 0 -4px 14px rgba(0,0,0,.4); }
+.cs-root.lux .cs-on { color: #f7ecd0; }
+.cs-root.lux .candy { border-radius: 12px; border: 1px solid #fff2bf; color: #2a1804; text-shadow: 0 1px 0 rgba(255,255,255,.5); font-weight: 700;
+  background: linear-gradient(180deg, #fff1b0, #f1cf73 40%, #c4902c 75%, #e8bf5e); box-shadow: 0 3px 0 #6b4510, 0 8px 16px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.7); }
+.cs-root.lux .candy.no { color: #fff; border-color: #ffd0c8; text-shadow: 0 1px 0 rgba(0,0,0,.4); background: linear-gradient(180deg, #ffb3a8, #c8302a 50%, #7a0e12); box-shadow: 0 3px 0 #4a0608, 0 8px 16px rgba(0,0,0,.45); }
+.cs-root.lux .candy:not(.yes):not(.no) { color: var(--gold); background: rgba(0,0,0,.6); border-color: rgba(241, 207, 115, .7); text-shadow: none; box-shadow: 0 3px 0 rgba(0,0,0,.6); }
+
+/* the result */
+.cs-root.lux .cs-banner { border-radius: 18px; border: 2px solid var(--gold); background: linear-gradient(180deg, rgba(30, 22, 10, .95), rgba(10, 7, 3, .96)); color: #f7ecd0;
+  box-shadow: 0 0 0 4px rgba(0,0,0,.6), 0 0 60px rgba(241, 207, 115, .35), 0 20px 40px rgba(0,0,0,.6); }
+.cs-root.lux .cs-banner b { -webkit-text-stroke: 0; text-shadow: 0 0 16px rgba(255, 220, 120, .6); color: var(--gold); }
+.cs-root.lux .cs-banner.lose b { color: #cfc3a8; text-shadow: none; }
+.cs-root.lux .cs-banner.lose.big b { color: #ff8a80; }
+
+/* choosing: the hall card on its room, the betting panel as black glass */
+.cs-root.lux .cs-hallcard { border: 1px solid rgba(241, 207, 115, .7); border-radius: 16px; box-shadow: 0 10px 24px rgba(0,0,0,.55);
+  background: linear-gradient(180deg, rgba(20, 16, 10, .55), rgba(6, 4, 2, .85)); }
+.cs-root.lux .cs-hc-art { opacity: .55; mix-blend-mode: normal; }
+.cs-root.lux .cs-tray { background: rgba(8, 6, 4, .75); border: 1px solid rgba(241, 207, 115, .55); }
+.cs-root.lux .cs-tbtn { border: 1px solid rgba(241, 207, 115, .6); background: rgba(0,0,0,.5); color: var(--gold); box-shadow: none; }
+.cs-root.lux .cs-tbtn.max { background: linear-gradient(#fff1b0, #f1cf73 50%, #c4902c); color: #2a1804; }
+.cs-root.lux .cs-plaque { background: linear-gradient(180deg, #2a2114, #120d06); border: 1px solid #b98a2c; color: #f7ecd0; box-shadow: inset 0 1px 0 rgba(255, 240, 190, .25), 0 4px 10px rgba(0,0,0,.5); }
+.cs-root.lux .cs-plaque b { color: var(--gold); text-shadow: none; } .cs-root.lux .cs-plaque small { color: #a9987a; }
+.cs-root.lux .cs-hint1 { background: rgba(8, 6, 4, .78); border: 1px solid rgba(241, 207, 115, .5); color: #f7ecd0; } .cs-root.lux .cs-hint1 b { color: var(--gold); }
+.cs-root.lux .cs-chip { --chip-ink: #000; filter: drop-shadow(0 4px 6px rgba(0,0,0,.6)); }
+
+/* choosing: the betting layout on the hall's own felt (the middle of its table art) */
+.cs-root.lux .cs-felt-l, .cs-root.lux .cs-rl, .cs-root.lux .cs-tbl { border: 1px solid rgba(241, 207, 115, .75); border-radius: 18px;
+  box-shadow: 0 0 0 3px rgba(0,0,0,.55), 0 10px 22px rgba(0,0,0,.55), inset 0 0 40px rgba(0,0,0,.45);
+  background: radial-gradient(120% 100% at 50% 40%, transparent 50%, rgba(0,0,0,.4)), var(--lux-felt) center / 165% auto no-repeat, #123 !important; }
+.cs-root.lux .cs-hname { -webkit-text-stroke: 0; text-shadow: 0 2px 4px #000; color: #fff3c8; }
+.cs-root.lux .cs-hgame { color: #d9c79a; }
+.cs-root.lux .cs-big { background: rgba(8, 6, 4, .78); border: 1px solid rgba(241, 207, 115, .6); color: #f7ecd0; }
+.cs-root.lux .cs-big i { color: var(--gold); }
+.cs-root.lux .cs-bigrow b { background: linear-gradient(#f1cf73, #b98a2c); color: #2a1804; }
+.cs-root.lux .cs-rule span { background: rgba(8, 6, 4, .7); color: #e9dcb8; border: 1px solid rgba(241, 207, 115, .45); }
+.cs-root.lux .cs-darc { border-color: rgba(241, 207, 115, .75); }
+.cs-root.lux .cs-darc span, .cs-root.lux .cs-circle span, .cs-root.lux .cs-sz em { color: #fff3c8; text-shadow: 0 2px 4px #000; }
+.cs-root.lux .cs-circle { border: 2px solid rgba(241, 207, 115, .8) !important; background: rgba(0,0,0,.25) !important; box-shadow: inset 0 0 20px rgba(0,0,0,.4) !important; }
+.cs-root.lux .cs-circle.on, .cs-root.lux .cs-arc.on, .cs-root.lux .cs-sz.on, .cs-root.lux .cs-z.on { box-shadow: 0 0 0 2px #fff3c0, 0 0 22px 6px rgba(241, 207, 115, .75) !important; animation: none; }
+.cs-root.lux .cs-pays span, .cs-root.lux .cs-leopard { background: rgba(8, 6, 4, .75); color: #f1cf73; border: 1px solid rgba(241, 207, 115, .55); }
+.cs-root.lux .cs-arc, .cs-root.lux .cs-sz { border: 1px solid rgba(241, 207, 115, .8); box-shadow: inset 0 0 18px rgba(0,0,0,.35); }
+.cs-root.lux .cs-arc.k-tie { background: rgba(10, 80, 40, .55); } .cs-root.lux .cs-arc.k-player, .cs-root.lux .cs-sz.k-small { background: rgba(20, 60, 140, .55); }
+.cs-root.lux .cs-arc.k-banker, .cs-root.lux .cs-sz.k-big { background: rgba(140, 20, 30, .55); }
+.cs-root.lux .cs-arc span, .cs-root.lux .cs-sz span { -webkit-text-stroke: 0; text-shadow: 0 2px 4px #000; color: #fff3c8; }
+.cs-root.lux .cs-arc small, .cs-root.lux .cs-sz small { background: rgba(0,0,0,.55); color: #f1cf73; }
+.cs-root.lux .cs-cbox { border-color: rgba(241, 207, 115, .7); } .cs-root.lux .cs-cbox b { text-shadow: 0 2px 4px #000; color: #f1cf73; }
+.cs-root.lux .cs-z { border: 1px solid rgba(255, 230, 160, .6); box-shadow: none; }
+.cs-root.lux .cs-z span { -webkit-text-stroke: 0; text-shadow: 0 1px 2px #000; }
+.cs-root.lux .cs-z.n.r { background: linear-gradient(#c8202e, #8a0c16); } .cs-root.lux .cs-z.n.b { background: linear-gradient(#2a2a30, #0c0c10); }
+.cs-root.lux .cs-z.n.z { background: linear-gradient(#1a9a50, #0a5a2a); } .cs-root.lux .cs-z.o { background: rgba(0,0,0,.45); }
+.cs-root.lux .cs-z.o span { color: #f1cf73; } .cs-root.lux .cs-z small { color: #e8d9a8; }
+.cs-root.lux .cs-stack b, .cs-root.lux .cs-pot span { color: #2a1804; background: linear-gradient(#fff1b0, #f1cf73 50%, #c4902c); border: 1px solid #fff2bf; }
+.cs-root.lux .cs-on { background: rgba(0,0,0,.55); color: #f7ecd0; border: 1px solid rgba(241, 207, 115, .5); text-shadow: none; }
+.cs-root.lux .cs-on.cs-cap2 { background: linear-gradient(#fff1b0, #f1cf73 50%, #c4902c); color: #2a1804; }
+/* portrait: up to four buttons in one row, never past the edge */
+.cs-root.lux.por .cs-bar { width: 100%; }
+.cs-root.lux.por .cs-moves { width: 100%; justify-content: center; gap: 6px; }
+.cs-root.lux.por .cs-moves .candy { flex: 1 1 0; min-width: 0; font-size: 17px; padding: 8px 4px; white-space: nowrap; }
+.cs-root.lux.por .cs-shoe { right: 3%; }
+/* the screen's own result waits for a tap */
+.cs-tapnext { display: block; margin-top: 4px; font-style: normal; font-size: 13px; color: #f1cf73; opacity: .9; animation: cs-tapblink 1.2s ease-in-out infinite; }
+@keyframes cs-tapblink { 50% { opacity: .35; } }
+
+/* a result card on its own (computers among themselves, casino.ts quickResult) */
+.cs-quick { position: fixed; inset: 0; z-index: 8500; display: grid; place-items: center; pointer-events: auto; animation: cs-q-in .25s both; }
+.cs-quick-box { display: flex; align-items: center; gap: 12px; padding: 12px 22px 12px 14px; border-radius: 16px; max-width: min(92vw, 520px);
+  background: linear-gradient(180deg, rgba(30, 20, 8, .96), rgba(10, 6, 2, .97)); border: 1.5px solid #f1cf73; box-shadow: 0 10px 30px rgba(0,0,0,.6), 0 0 30px rgba(241, 207, 115, .25);
+  color: #f7ecd0; animation: cs-pop .4s cubic-bezier(.3, 1.6, .5, 1) both; }
+.cs-quick-face { width: 56px; height: 56px; border-radius: 50%; border: 2px solid #f1cf73; flex: none; }
+.cs-quick-text { display: flex; flex-direction: column; line-height: 1.2; min-width: 0; }
+.cs-quick-text small { font-size: 13px; color: #d9c79a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cs-quick-text b { font-size: 26px; font-weight: 900; color: #fff; white-space: nowrap; }
+.cs-quick.win .cs-quick-text b { color: #9dffb0; } .cs-quick.lose .cs-quick-text b { color: #ffb0a8; }
+.cs-quick-text span { font-size: 12px; color: #c9b88e; white-space: nowrap; }
+.cs-quick.out { animation: cs-q-out .3s forwards; }
+@keyframes cs-q-in { from { opacity: 0; } }
+@keyframes cs-q-out { to { opacity: 0; } }
+/* the slam's shockwave and gold sparks, the toss's dust (casino.ts reactWith / fxAt) */
+.cs-fx { position: absolute; width: 0; height: 0; z-index: 7; pointer-events: none; }
+.cs-fx.slam .ring { position: absolute; left: -60px; top: -40px; width: 120px; height: 80px; border-radius: 50%; border: 3px solid rgba(255, 230, 140, .95);
+  box-shadow: 0 0 18px rgba(255, 210, 90, .9), inset 0 0 12px rgba(255, 210, 90, .7); animation: cs-ring .6s ease-out both; }
+.cs-fx.slam .ring.r2 { animation-delay: .12s; border-color: rgba(255, 255, 255, .8); }
+@keyframes cs-ring { from { transform: scale(.3); opacity: 1; } to { transform: scale(2.4); opacity: 0; } }
+.cs-fx.slam b { position: absolute; left: -4px; top: -4px; width: 8px; height: 8px; border-radius: 50%;
+  background: radial-gradient(circle, #fff 0 30%, #ffd84a 55%, rgba(255, 160, 0, 0) 72%); filter: drop-shadow(0 0 4px #ffcc33);
+  animation: cs-spark .8s cubic-bezier(.15, .7, .3, 1) both; }
+@keyframes cs-spark { from { transform: rotate(var(--a)) translateX(0) scale(var(--s)); opacity: 1; } to { transform: rotate(var(--a)) translateX(var(--d)) translateY(12px) scale(.2); opacity: 0; } }
+.cs-fx.slam::before { content: ''; position: absolute; left: -110px; top: -70px; width: 220px; height: 140px; border-radius: 50%;
+  background: radial-gradient(ellipse, rgba(255, 240, 180, .55), transparent 65%); animation: cs-flashlite .5s ease-out both; }
+@keyframes cs-flashlite { from { opacity: 1; transform: scale(.6); } to { opacity: 0; transform: scale(1.2); } }
+.cs-fx.dust b { position: absolute; left: -10px; top: -10px; width: 20px; height: 20px; border-radius: 50%;
+  background: radial-gradient(circle, rgba(200, 190, 170, .55), rgba(140, 130, 110, 0) 70%); animation: cs-dust 1.1s ease-out both; }
+@keyframes cs-dust { from { transform: rotate(var(--a)) translateX(0) scale(calc(var(--s) * .5)); opacity: .9; } to { transform: rotate(var(--a)) translateX(var(--d)) translateY(-14px) scale(calc(var(--s) * 2.2)); opacity: 0; } }
+/* a win's confetti and glow round the banner; a loss darkens the edges a moment */
+.cs-root.lux .cs-banner.win::before { content: ''; position: absolute; inset: -40px; z-index: -1; border-radius: 50%;
+  background: radial-gradient(ellipse, rgba(255, 220, 110, .5), transparent 65%); animation: cs-flashlite 1.2s ease-out both; }
+.cs-root.lux .cs-banner.win .cs-burst i { background: linear-gradient(#fff6b0, #ffc83a); box-shadow: 0 0 6px #ffd84a; }
+.cs-root.lux:has(.cs-banner.lose) .cs-bg::after { animation: cs-dim 1.2s ease-out both; }
+@keyframes cs-dim { 0% { box-shadow: inset 0 0 0 0 rgba(0,0,0,0); } 40% { box-shadow: inset 0 0 120px 40px rgba(0,0,0,.7); } 100% { box-shadow: inset 0 0 60px 10px rgba(0,0,0,.4); } }
+/* the amount from this screen's side: a gain green, a loss red */
+.cs-amt { font-style: normal; font-weight: 900; }
+.cs-amt.up { color: #4dff7a; text-shadow: 0 2px 0 #053a12, 0 0 14px rgba(80, 255, 120, .6); }
+.cs-amt.down { color: #ff5a4d; text-shadow: 0 2px 0 #3a0806, 0 0 14px rgba(255, 80, 60, .55); }
+/* ROUND n of 炸金花 (casino.ts roundSplash): big gold over the table, then gone */
+.cs-round-splash { position: absolute; inset: 0; z-index: 20; display: grid; place-content: center; justify-items: center; pointer-events: none; animation: cs-round 1.6s ease-out both; }
+.cs-round-splash b { font-size: clamp(40px, 11vmin, 96px); font-weight: 900; letter-spacing: 6px; line-height: 1;
+  background: linear-gradient(#fff6cf, #f1cf73 45%, #b07a1e 75%, #f7df8f); -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(0 4px 0 #3a1a00) drop-shadow(0 0 22px rgba(255, 200, 60, .85)); }
+.cs-round-splash small { margin-top: 6px; padding: 3px 16px; border-radius: 999px; font-size: clamp(13px, 2.6vmin, 20px); color: #fff3c8;
+  background: rgba(10, 6, 2, .8); border: 1px solid rgba(241, 207, 115, .8); }
+@keyframes cs-round { 0% { opacity: 0; transform: scale(2.4); filter: blur(6px); } 18% { opacity: 1; transform: scale(1); filter: none; } 75% { opacity: 1; transform: scale(1.04); } 100% { opacity: 0; transform: scale(.9); } }
+.cs-root.lux .candy:disabled { filter: grayscale(1) brightness(.6); opacity: .7; cursor: not-allowed; }
+/* the numbers in a result stand out (casino.ts hlNum); the 水錢 as its own sum */
+.cs-root.lux .cs-banner .cs-n { font-weight: 900; color: #fff; text-shadow: 0 0 8px rgba(255, 255, 255, .35); }
+.cs-root.lux .cs-banner .cs-odds { font-weight: 900; color: #ffd84a; padding: 0 4px; border-radius: 6px; background: rgba(255, 216, 74, .12); border: 1px solid rgba(255, 216, 74, .45); }
+.cs-water { display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; gap: 2px 10px; margin: 6px 0 4px; padding: 5px 14px; border-radius: 12px;
+  background: rgba(255, 140, 40, .1); border: 1px solid rgba(255, 160, 60, .55); font-size: 16px; color: #f7ecd0; }
+.cs-water span { white-space: nowrap; }
+.cs-water .cs-w { color: #ffa040; font-size: 1.15em; font-weight: 900; text-shadow: 0 0 8px rgba(255, 140, 40, .5); }
+.cs-water small { font-size: 12px; color: #d9a070; }
+.cs-water .cs-amt { font-size: 1.25em; }
+.cs-water .cs-amt:not(.up):not(.down) { color: #fff; }
+/* (the banner's title style is for its <b> title only: the numbers keep the line's size) */
+.cs-root.lux .cs-banner .cs-math b.cs-n, .cs-root.lux .cs-banner .cs-math b.cs-odds, .cs-root.lux .cs-banner > span b.cs-n {
+  font-size: 1.12em; line-height: inherit; letter-spacing: 0; -webkit-text-stroke: 0; max-width: none; }
+.cs-root.lux .cs-banner .cs-math b.cs-n, .cs-root.lux .cs-banner > span b.cs-n { color: #fff; text-shadow: 0 0 8px rgba(255, 255, 255, .35); }
+.cs-root.lux .cs-banner .cs-math b.cs-odds { color: #ffd84a; text-shadow: none; }
+.cs-root.lux .cs-banner .cs-water b { font-size: 1.2em; line-height: inherit; letter-spacing: 0; -webkit-text-stroke: 0; max-width: none; }
+.cs-root.lux .cs-banner .cs-water b.cs-n { color: #fff; text-shadow: none; }
+.cs-root.lux .cs-banner .cs-water b.cs-w { color: #ffa040; text-shadow: 0 0 8px rgba(255, 140, 40, .5); }
+.cs-root.lux .cs-banner .cs-water b.cs-amt.down { color: #ff5a4d; } .cs-root.lux .cs-banner .cs-water b.cs-amt.up { color: #4dff7a; }
+/* every hall's action buttons drawn (casino_room.py buttons; the user 2026-11-27: 「金黃色的按鈕都用生圖軟件升一遍，不要這麼單薄」):
+   gold the moves, ruby the give-ups, black lacquer the others, grey stone what cannot be pressed; they stretch by their middle */
+.cs-root.lux .candy { background: none !important; box-shadow: none !important; border-radius: 0 !important;
+  border: 13px solid transparent !important; border-width: 13px 20px !important; border-image: var(--ui-btn-black) 70 90 fill / 13px 20px stretch !important;
+  color: #fff3c8 !important; text-shadow: 0 2px 2px rgba(0,0,0,.85) !important; filter: drop-shadow(0 4px 6px rgba(0,0,0,.55)); padding: 2px 6px !important; min-height: 48px; }
+.cs-root.lux .candy.yes { border-image-source: var(--ui-btn-gold) !important; color: #2a1804 !important; text-shadow: 0 1px 0 rgba(255, 245, 210, .7) !important; }
+.cs-root.lux .candy.no { border-image-source: var(--ui-btn-red) !important; color: #fff !important; }
+.cs-root.lux .candy:disabled { border-image-source: var(--ui-btn-off) !important; color: #b8b0a0 !important; text-shadow: none !important; filter: none; opacity: 1; }
+.cs-root.lux .candy:active:not(:disabled) { transform: translateY(2px) scale(.98); filter: drop-shadow(0 2px 3px rgba(0,0,0,.55)) brightness(1.1); }
+.cs-root.lux .cs-betbar .cs-go { min-height: 58px; font-size: 24px; }
+/* the 拉霸機's 停止 in ruby too */

@@ -42,6 +42,8 @@ export const RT = {
   move: 30_000,
   /** A shop, the bank, the magic house or the lottery: left by themselves after this long (the user 2026-11-08). */
   indoors: 20_000,
+  /** A mini-game on the player's own screen (盛世起航's, 清明上河's): it ends by itself well within this. */
+  game: 120_000,
 };
 
 /** What the rules ask of the clock (Game.rt): the lots being decided on, the time. */
@@ -89,6 +91,9 @@ export const rtMapOk = (mapId: number) => mapId !== 105 && mapId !== 106 && mapI
  * scooter, car (the board's own speeds 8 : 12 : 16), a square (about 55 px) in about 0.23 s on foot.
  */
 export const RT_PACE = [0.24, 0.36, 0.48, 0.24];
+
+/** Questions that are a mini-game on the player's screen, ending by themselves (no time limit: Realtime.deadline). */
+const SELF_ENDING = new Set<string>(['ss-game', 'qm-tiger', 'qm-boar', 'qm-wrestle', 'qm-shell']);
 
 /** What each event takes on the screen (ms): the lane waits this long before going on. (Steps: Realtime.cost.) */
 export function stepCost(s: Step): number {
@@ -262,7 +267,7 @@ export class Realtime {
    */
   limitOf(p: number): { at: number; total: number; what: 'move' | 'decide' | 'indoors' } | null {
     const l = this.lanes[p];
-    if (!l?.ask || !Number.isFinite(l.deadline)) return null;
+    if (!l?.ask || !Number.isFinite(l.deadline) || SELF_ENDING.has(l.ask.q.t)) return null;
     const indoors = !!this.inside[p] && l.deadline === (this.insideSince[p] ?? 0) + RT.indoors;
     return { at: l.deadline, total: indoors ? RT.indoors : RT.move, what: indoors ? 'indoors' : l.moved ? 'decide' : 'move' };
   }
@@ -401,6 +406,9 @@ export class Realtime {
    */
   private deadline(l: Lane): number {
     if (l.p < 0 || l.side || !this.g.isHuman(this.g.players[l.p])) return Infinity;
+    // (a mini-game being played ends by itself — 盛世起航's four, 清明上河's: not cut in the middle with nothing won; only
+    // a player who left it standing is taken out of it, RT.game)
+    if (l.ask && SELF_ENDING.has(l.ask.q.t)) return this.now + RT.game;
     let d = l.moved ? this.now + RT.move : l.started + RT.move;
     if (this.inside[l.p]) d = Math.min(d, (this.insideSince[l.p] ?? this.now) + RT.indoors);
     return d;
@@ -457,7 +465,7 @@ export class Realtime {
   private afterStep(running: Lane) {
     const g = this.g, n = g.players.filter(p => p.bankrupt).length;
     if (n <= this.broke) return;
-    for (let k = this.broke; k < n; k++) g.priceIndex *= 2;
+    if (!g.rules?.noPriceIndex) for (let k = this.broke; k < n; k++) g.priceIndex *= 2;
     this.broke = n;
     for (const l of [...this.lanes, ...this.sides]) {
       if (l.p < 0 || l === running || !g.players[l.p].bankrupt) continue;

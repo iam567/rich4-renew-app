@@ -1,0 +1,9 @@
+/* 牌局記錄 (casino-log.ts): the 狀態條's look (status-strip.css), a gold edge; under the 狀態條 */
+.ss.cl { z-index: 3; }
+.ss.cl .ss-tog, .ss.cl .ss-main, .ss.cl .ss-list { border-color: rgba(241, 207, 115, .9); background: rgba(24, 16, 6, .78); }
+.ss.cl .ss-tog { color: #f1cf73; }
+.cl-t.up { color: #9dffb0; } .cl-t.down { color: #ffb0a8; }
+/* the list: five results in view, the older ones a scroll away (the user 2026-11-26: 「最大顯示5條歷史，再想看多自己往下滑動」) */
+.ss.cl .ss-list { max-height: calc(5 * 25px + 26px); overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+.cl-head { position: sticky; top: -6px; margin: -6px -8px 2px; padding: 5px 10px; font-weight: 800; color: #f1cf73; background: rgba(24, 16, 6, .96); border-bottom: 1px solid rgba(241, 207, 115, .4); }
+.cl-day { font-size: 10px; color: #c9b88e; padding-top: 2px; }

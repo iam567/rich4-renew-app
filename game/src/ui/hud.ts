@@ -18,6 +18,10 @@ import { audio, boardVoice, characterVoice, voiceOf } from './audio';
 import { fitPhrases, phrases, shrinkText } from './text';
 
 const money = (n: number) => n.toLocaleString('zh-Hant');
+/** How long a new question's buttons take no tap (issue #164), in ms: shorter than any second tap that is meant. */
+const ASK_TAP_GUARD_MS = 350;
+/** Where a question box's middle sits down the map layer (a notice: two thirds). */
+const ASK_AT = 0.58;
 const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 /** Message text, broken only between clauses (text.ts). */
 const lines = (s: string) => phrases(s);
@@ -135,15 +139,21 @@ export class Hud {
   /**
    * A box the map layer puts at the bottom (a notice, a cloud, a question) sits with its middle two thirds of the way
    * down the map instead (the user 2026-11-23: 「狀態標籤、信息標籤能不能稍微往上一點……從上往下2/3的地方」); never lower
-   * than before, and the sheets and boards the layer centres stay where they are.
+   * than before, and the sheets and boards the layer centres stay where they are. A question (YES / NO, a choice)
+   * sits higher: its middle a little under the middle of the map (the user 2026-12-06, playing full screen on a Mac:
+   * 「確認框全局往上放，放到中間稍微往下一點的位置」); the map moves the actor clear of it (onModal).
    */
   private raise() {
     const node = this.layer.firstElementChild as HTMLElement | null;
     if (!node || !this.layer.classList.contains('show')) return;
     node.style.marginBottom = '';
-    if (getComputedStyle(this.layer).alignItems !== 'flex-end') return;
     const H = this.layer.clientHeight, pad = parseFloat(getComputedStyle(this.layer).paddingBottom) || 0;
-    const lift = Math.round(H / 3 - node.offsetHeight / 2 - pad);
+    // Only a box the layer has put at its bottom. Told by where the box is, not by the layer's computed align-items:
+    // Chrome 158 reports that as "flow-end" where it said "flex-end", and with the name compared no box was lifted
+    // at all there (the user 2026-12-06, full screen on a Mac: 「怎麼那個選擇框還這麼靠下」).
+    // (Laid-out offsets, not getBoundingClientRect: the box is still popping in, scaled, when this runs.)
+    if (Math.abs(H - pad - (node.offsetTop + node.offsetHeight)) > 2) return;
+    const lift = Math.round(H * (1 - (node.classList.contains('ask') ? ASK_AT : 2 / 3)) - node.offsetHeight / 2 - pad);
     if (lift > 0) node.style.marginBottom = `${lift}px`;
   }
 
@@ -386,6 +396,17 @@ export class Hud {
     return this.hold(el('div', 'msg', `<div class="msg-text">${lines(text)}</div>`), ms, voiceOf(text));
   }
 
+  /**
+   * A label over the map: what happened to a player, told in a strip with their face (盛世起航 at sea — the cloud is
+   * kept for a reaction, ui/reactions.ts isReport). It stays by its length; a tap closes it.
+   */
+  tag(p: number, text: string): Promise<void> {
+    const pl = this.game.players[p], ch = CHARACTERS[pl?.character ?? 0], n = text.replace(/\s/g, '').length;
+    const node = el('div', 'sea-tag', `<div class="sea-tag-who">${this.portrait(ch.id)}<b>${pl ? playerName(pl) : ''}</b></div><div class="sea-tag-text">${lines(text)}</div>`);
+    node.style.setProperty('--c', `#${(ch.color ?? 0xffe14a).toString(16).padStart(6, '0')}`);
+    return this.hold(node, Math.max(1300, Math.min(4200, 700 + n * 60)));
+  }
+
   /** The speech cloud with the speaker's face (09 §6.3), with the character's voice for the line. */
   say(p: number, text: string, ms = 1300): Promise<void> {
     const ch = CHARACTERS[this.game.players[p]?.character ?? 0];
@@ -475,13 +496,18 @@ export class Hud {
       const box = el('div', 'msg ask');
       box.dataset.keep = '1'; // a question: it waits under a box that covers it (show / hide)
       const done = (v: unknown) => { this.hideAny(mine.length ? mine : [box]); resolve(v); };
+      // A second tap on the button that opened this question (or the click a touch screen repeats) lands on the list
+      // that has just come up under the finger and picks for the player (issue #164: 搶奪卡, 建築公司 on Android):
+      // in its first moments the box takes no tap.
+      const opened = performance.now();
+      const tooSoon = () => performance.now() - opened < ASK_TAP_GUARD_MS;
       const head = (title: string) => `<div class="ribbon"><span class="ribbon-face">${this.portrait(ch.id)}</span>${esc(title)}</div>`;
       const row = el('div', 'choices');
       // YES / confirm Effect#2, NO / cancel #4, other choices click #1, mouse hover #0 (rich4_ui_yesno.asm).
       const button = (label: string, value: unknown, kind = 'opt', disabled = false) => {
         const b = el('button', `candy ${kind}`, label) as HTMLButtonElement;
         b.disabled = disabled;
-        b.onclick = () => { audio.ui(kind === 'yes' ? 'yes' : kind === 'no' || kind === 'ghost' ? 'no' : 'click'); done(value); };
+        b.onclick = () => { if (tooSoon()) return; audio.ui(kind === 'yes' ? 'yes' : kind === 'no' || kind === 'ghost' ? 'no' : 'click'); done(value); };
         b.onpointerenter = e => { if (e.pointerType === 'mouse' && !b.disabled) audio.ui('hover'); };
         row.append(b);
         return b;
@@ -505,7 +531,7 @@ export class Hud {
           button(`${pic}<span class="fac-name">${t}</span>`, i, 'cell fac-cell');
         });
         if (a.cancellable) {
-          const c = el('div', 'choices tiles-cancel'); const b = el('button', 'candy ghost', '取消'); b.onclick = () => { audio.ui('no'); done(-1); }; c.append(b); box.append(row, c);
+          const c = el('div', 'choices tiles-cancel'); const b = el('button', 'candy ghost', '取消'); b.onclick = () => { if (tooSoon()) return; audio.ui('no'); done(-1); }; c.append(b); box.append(row, c);
           this.show(box);
           this.fitBox(box);
           return;
@@ -523,7 +549,7 @@ export class Hud {
           if (a.layout === 'tiles' && itemText(o.value)) { b.title = `${o.label}：${itemText(o.value)}`; this.longInfo(b, box, `${o.label}：${itemText(o.value)}`); }
         }
         if (a.cancellable) {
-          const c = el('div', 'choices tiles-cancel'); const b = el('button', 'candy ghost', '取消'); b.onclick = () => { audio.ui('no'); done(-1); }; c.append(b); box.append(row, c);
+          const c = el('div', 'choices tiles-cancel'); const b = el('button', 'candy ghost', '取消'); b.onclick = () => { if (tooSoon()) return; audio.ui('no'); done(-1); }; c.append(b); box.append(row, c);
           this.show(box);
           if (a.layout === 'cards') this.fitTiles(box, row, b, 960 / 624, 112);
           if (a.layout === 'tiles') this.fitTiles(box, row, b, 44 / 52, 72);
@@ -630,14 +656,19 @@ export class Hud {
     const input = el('input') as HTMLInputElement;
     Object.assign(input, { type: 'number', inputMode: 'numeric', min: String(min), max: String(max), step: String(step), value: String(value) });
     // The original's amount pad beeps on every key (fcn_00452c02: Effect#7).
-    const nudge = (k: number) => { audio.sfx(7); input.value = String(Math.max(min, Math.min(max, (Number(input.value) || 0) + k))); };
+    // A slider under it when the choice is a count (盛世起航's boxes, the user 2026-12-02: 「買賣特產需要有滑條，讓玩家自己選擇幾箱」)
+    const slider = (max - min) / step <= 200 && max > min ? Object.assign(el('input', 'amount-slider') as HTMLInputElement, { type: 'range', min: String(min), max: String(max), step: String(step), value: String(value) }) : null;
+    const sync = () => { if (slider) slider.value = input.value; };
+    const nudge = (k: number) => { audio.sfx(7); input.value = String(Math.max(min, Math.min(max, (Number(input.value) || 0) + k))); sync(); };
     const minus = el('button', 'candy ghost', `−${step.toLocaleString()}`), plus = el('button', 'candy ghost', `+${step.toLocaleString()}`);
     minus.onclick = () => nudge(-step); plus.onclick = () => nudge(step);
+    input.addEventListener('input', sync);
     wrap.append(minus, input, plus);
+    if (slider) { slider.addEventListener('input', () => { input.value = slider.value; }); wrap.append(slider); }
     return {
       wrap,
       value: () => Math.max(0, Math.trunc(Number(input.value) || 0)),
-      set: (v: number) => { input.value = String(Math.max(min, Math.min(max, Math.trunc(v)))); },
+      set: (v: number) => { input.value = String(Math.max(min, Math.min(max, Math.trunc(v)))); sync(); },
     };
   }
 
@@ -724,10 +755,10 @@ export class Hud {
     f?.();
   }
 
-  /** A sheet holding a live element (查詢); resolves when closed. */
-  sheetNode(title: string, node: HTMLElement): Promise<void> {
+  /** A sheet holding a live element (查詢); resolves when closed. `cls`: a look of its own (盛世起航's 查詢: sea-sheet). */
+  sheetNode(title: string, node: HTMLElement, cls = ''): Promise<void> {
     return new Promise(resolve => {
-      const box = el('div', 'msg sheet wide', `<div class="ribbon">${esc(title)}</div>`);
+      const box = el('div', `msg sheet wide ${cls}`, `<div class="ribbon">${esc(title)}</div>`);
       const row = el('div', 'choices sheet-close');
       const btn = el('button', 'candy ghost', '關閉');
       btn.onclick = () => { audio.ui('no'); this.hide(box); resolve(); };

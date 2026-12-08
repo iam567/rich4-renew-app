@@ -4,7 +4,7 @@
   --teal: #0e6b72;
   --teal-dark: #0b3b40;
   --gold: #ffc23e;
-  --ui-font: "Huninn";       /* 設定 → 字體 (fonts.ts) replaces it */
+  --ui-font: "Huninn", "Chiron GoRound TC";       /* 設定 → 字體 (fonts.ts) replaces it */
   --line: rgba(16, 42, 46, 0.14);
   /* Huninn has no simplified-only characters (图, 鉴 …). On iOS, "PingFang TC" right after it draws some of them (鉴) as a
      box instead of passing on, so "PingFang SC" (which has the traditional ones too) comes first — everywhere in the UI. */
@@ -206,6 +206,8 @@ button:disabled { opacity: 0.4; cursor: default; }
 .amount { position: relative; display: flex; align-items: center; justify-content: center; gap: 8px; margin: 0 0 14px; }
 .amount input { width: 9em; font: inherit; font-size: 22px; text-align: center; padding: 6px 8px; border-radius: 14px; border: 3px solid #ffbf2e; color: #1b1208; }
 .amount .candy { padding: 6px 10px; font-size: 15px; }
+.amount { flex-wrap: wrap; }
+.amount input.amount-slider { flex-basis: 100%; width: auto; min-width: 260px; padding: 0; border: 0; height: 28px; accent-color: #ffbf2e; margin: 4px 6px 0; }
 .amount-quick { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin: -6px 0 12px; }
 .amount-quick .chip { font-size: 15px; padding: 5px 12px; }
 
@@ -213,6 +215,13 @@ button:disabled { opacity: 0.4; cursor: default; }
 .bubble-words { position: absolute; translate: -50% -50%; text-align: center; }
 
 /* speech cloud with the speaker's face (09 §6.3) */
+/* 盛世起航's label (Hud.tag): what happened to a player, told over the map in a strip of the 航海紀要's look — the cloud is kept for a reaction */
+.sea-tag { position: relative; display: flex; flex-direction: column; gap: 6px; max-width: min(430px, 100%); padding: 10px 16px 12px; border-radius: 14px;
+  color: #fff; text-align: left; background: rgba(10, 22, 52, .92); border: 2px solid rgba(241, 207, 115, .95); box-shadow: 0 6px 18px rgba(0, 0, 0, .45); }
+.sea-tag-who { display: flex; align-items: center; gap: 7px; font-size: 14px; color: #f1cf73; }
+.sea-tag-who img { width: 26px; height: 26px; border-radius: 50%; object-fit: cover; background: #fff; box-shadow: 0 0 0 2px var(--c, #ffe14a); }
+.sea-tag-text { font-size: 17px; line-height: 1.45; font-weight: 700; word-break: break-all; text-shadow: 0 1px 0 rgba(0, 0, 0, .6); }
+@media (max-width: 600px), (max-height: 600px) { .sea-tag { padding: 8px 12px 10px; } .sea-tag-who { font-size: 12px; } .sea-tag-who img { width: 22px; height: 22px; } .sea-tag-text { font-size: 14.5px; } }
 .cloud { position: relative; display: flex; align-items: center; gap: 12px; max-width: min(480px, 100%); margin-bottom: 18px;
   padding: 14px 24px 14px 14px; border-radius: 44px; color: #2a1a0a; font-size: 20px; line-height: 1.4;
   background: #fffdf3 linear-gradient(90deg, rgba(255, 120, 120, .08) 1px, transparent 1px) 0 0 / 14px 14px;
@@ -418,6 +427,19 @@ button:disabled { opacity: 0.4; cursor: default; }
 .mm-lv { position: absolute; top: 3px; width: 32px; height: 22px; padding: 0; border-radius: 11px; font: 700 11px/18px "PingFang TC", "Noto Sans TC", sans-serif;
   color: #5a2d00; background: linear-gradient(#fff6c2, #ffd23f); border: 2px solid #fff; box-shadow: 0 2px 0 #c98a00; }
 .mm-lv.on { color: #fff; background: linear-gradient(#ff8a65, #e53935); box-shadow: 0 2px 0 #8e1b1b; }
+/* 盛世起航's 城區 / 海上 (minimap.ts setHalves): the half on screen lit, the players on each in a small round count. */
+.mm-half { width: 44px; white-space: nowrap; top: auto; bottom: 5px; }   /* (bottom right: 南京港 lies under the chart's top right corner) */
+.mm-half i { display: inline-block; min-width: 13px; height: 13px; margin-left: 2px; border-radius: 7px; font: 700 9px/13px "PingFang TC", sans-serif; color: #fff; background: #7a4a12; vertical-align: 1px; }
+.mm-half i:empty { display: none; }
+.mm-half.on i { color: #b3261e; background: #fff; }
+.game.portrait.layout-0 .mm-half, .game.roomy.layout-0 .mm-half { display: none; }
+/* … and the same two on the map itself while the small map is hidden or too small for them (日曆 mode). */
+.voy-pill { position: absolute; left: 8px; top: 56px; z-index: 3; display: none; gap: 4px; pointer-events: auto; }
+.game.layout-0 .voy-pill { display: flex; }
+.voy-pill .mm-lv { position: static; bottom: auto; height: 26px; width: 52px; font-size: 12px; line-height: 22px; }
+.voy-pill .mm-half i { min-width: 14px; height: 14px; line-height: 14px; }
+/* 盛世起航 with everyone at sea (every game since 2026-12-07): no 城區 / 海上 buttons */
+.game .voy-pill[hidden], .mm-half[hidden] { display: none; }
 /* Today's card (portrait corner, side.ts SideToday): 120×80 original px (200×80 in 全部), parchment like the panel. */
 .st { position: relative; width: 120px; height: 80px; transform: scale(var(--pu)); transform-origin: 0 0; box-sizing: border-box; margin: 0;
   display: grid; grid-template-columns: 40px 1fr; grid-template-rows: 1fr auto auto auto 1fr; grid-template-areas: "wx ." "wx date" "wx wd" "wx price" "wx .";
@@ -637,6 +659,9 @@ button.title-ver { pointer-events: auto; cursor: pointer; border: 1px solid rgba
 .ng-opt.hot.on .val { color: #ffd23a; font-weight: 900; }
 .ng-opt { display: grid; grid-template-columns: 70px 1fr; align-items: center; gap: 6px; color: #fff; font-size: 15px; }
 .ng-opt .chips { gap: 4px; }
+/* a setting with one value (盛世起航's 行進方式: 航海): the value alone, no arrows */
+.ng-opt.ng-fixed .stepper { display: block; }
+.ng-opt.ng-fixed .stepper .val { width: 100%; cursor: default; opacity: 1; }
 .ng-opt .chip { padding: 3px 8px; font-size: 13.5px; }
 .ng-date { margin: 2px 0 0; color: #c8d8ff; font-size: 13px; }
 .ng-actions { justify-content: flex-end; gap: 12px; }
@@ -652,6 +677,24 @@ button.title-ver { pointer-events: auto; cursor: pointer; border: 1px solid rgba
 .ng-actions .candy.yes { min-width: 170px; font-size: 20px; }
 .mm-big { position: relative; margin: 0 auto 12px; border-radius: 12px; overflow: hidden; border: 3px solid #fff; }
 .mm-big .mm { position: absolute; left: 0; top: 0; }
+/* 盛世起航's chart (sea-chart.ts): the sea zoomed and dragged, the ports and gates on it; under it the port picked and 目的港. */
+.sc { margin: 0 auto 10px; }
+.sc-view { position: relative; box-sizing: content-box; border-radius: 12px; overflow: hidden; border: 3px solid #fff; background: #cfe3f5; touch-action: none; }
+.sc-view canvas { display: block; touch-action: none; cursor: grab; }
+.sc-tools { position: absolute; left: 8px; top: 8px; display: flex; gap: 8px; }
+.sc-zoom { width: 40px; height: 40px; padding: 0; border-radius: 50%; font-family: inherit; font-size: 22px; font-weight: 800; line-height: 1; color: #5a2d00; border: 2px solid #fff;
+  background: linear-gradient(#ffe98a, #f5b82e); box-shadow: 0 3px 0 #b97a00, 0 4px 6px rgba(0, 0, 0, .25); }
+.sc-zoom:active { transform: translateY(2px); box-shadow: 0 1px 0 #b97a00; }
+.sc-info { display: flex; align-items: center; gap: 10px; box-sizing: border-box; min-height: 62px; margin-top: 8px; padding: 8px 12px; border-radius: 12px; text-align: left; color: #2a2350; background: rgba(255, 255, 255, .95); }
+.sc-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.sc-text b { font-size: 18px; line-height: 1.25; }
+.sc-text span { font-size: 13.5px; line-height: 1.3; color: #4a4a6a; }
+.sc-info .candy { flex: none; min-width: 0; padding: 8px 14px; font-size: 16px; white-space: nowrap; }
+/* lying: the strip a column beside the chart */
+.sc.sc-wide { display: flex; align-items: stretch; gap: 10px; }
+.sc-wide .sc-view { flex: none; }
+.sc-wide .sc-info { flex: 1; min-width: 0; flex-direction: column; align-items: stretch; justify-content: center; gap: 14px; margin-top: 0; padding: 14px; }
+.sc-wide .sc-text { flex: none; gap: 6px; }
 
 /* stock market (09 §7.6) */
 .msg.sheet.wide.stocks { width: min(820px, 100%); max-width: min(820px, 100%); max-height: 100%; min-height: 0; }
@@ -890,6 +933,15 @@ button.title-ver { pointer-events: auto; cursor: pointer; border: 1px solid rgba
 /* YES / NO and the amount pad fit the narrowest phone (320 px) in one row. */
 .choices.yesno { flex-wrap: nowrap; }
 .choices.yesno .candy { flex: 1 1 0; min-width: 0; max-width: 180px; white-space: nowrap; }
+/* A YES / NO question is a small box: it sits near the middle of the map (Hud.raise), so the smaller it is the less of
+   the board and of the actor it asks about it hides (the user 2026-12-06: 「這個框是不是有點太大了呀？把人都擋住了」). */
+.msg.ask:has(> .choices.yesno) { min-width: min(236px, 100%); max-width: min(360px, 100%); padding: 15px 13px 11px; border-radius: 22px; }
+.msg.ask:has(> .choices.yesno)::before { inset: 5px; border-radius: 16px; }
+.msg.ask:has(> .choices.yesno) > .ribbon { margin: -31px auto 6px; padding: 2px 14px; gap: 6px; font-size: 17px; }
+.msg.ask:has(> .choices.yesno) > .ribbon .ribbon-face { width: 30px; height: 30px; margin-left: -10px; border-width: 2px; }
+.msg.ask:has(> .choices.yesno) > .msg-text { font-size: 17px; line-height: 1.34; margin: 2px 4px 9px; }
+.msg.ask > .choices.yesno { gap: 8px; }
+.msg.ask > .choices.yesno .candy { font-size: 16px; padding: 7px 10px; max-width: 132px; min-width: 0; border-radius: 13px; }
 .amount { width: 100%; }
 .amount input { flex: 1 1 auto; min-width: 0; max-width: 9em; }
 .amount .candy { flex: none; white-space: nowrap; }
@@ -1116,8 +1168,9 @@ button.title-ver { pointer-events: auto; cursor: pointer; border: 1px solid rgba
 @media (max-height: 500px) { .ui-dialog-text { font-size: 14px; line-height: 1.45; } }
 .ui-dialog-input { width: 100%; box-sizing: border-box; margin: 6px 0 10px; font: inherit; font-size: 17px; padding: 8px 12px; border-radius: 12px; border: 0; }
 /* the wide new-game sheet: 玩法 joined the rules (the user 2026-11-13), the column a little tighter to keep its height */
-.ng-sheet:not(.portrait) .ng-opts { gap: 4px; }
-.ng-sheet:not(.portrait) .ng-opts .stepper button { height: 28px; }
+.ng-sheet:not(.portrait) .ng-opts { gap: 3px; }
+/* (26px: 自訂規則's row and 遊戲節奏's note fit without scrolling — the user 2026-11-28 「給它縮一縮…完整放下」) */
+.ng-sheet:not(.portrait) .ng-opts .stepper button { height: 26px; }
 .ng-sheet:not(.portrait) .ng-mode-opt .ng-mode button { padding-top: 3px; padding-bottom: 3px; }
 .ng-sheet:not(.portrait) .ng-mode-opt .ng-mode { max-width: 220px; }
 /* The settings scroll when they do not fit (the user 2026-11-23, main.ts fit): landscape in their column, portrait once the
@@ -1141,3 +1194,24 @@ button.title-ver { pointer-events: auto; cursor: pointer; border: 1px solid rgba
 .ng-map.ng-mine .mk-st { display: inline-block; position: absolute; left: 6px; top: 6px; padding: 0 7px; border-radius: 999px; font-style: normal; font-size: 11px; line-height: 17px; color: #fff; }
 .ng-map.ng-mine .mk-st.pub { background: #8a4cf0; } .ng-map.ng-mine .mk-st.won { background: #2dbb48; } .ng-map.ng-mine .mk-st.new { background: rgba(0, 0, 0, .4); }
 .title-btn .party-live b.srv { background: linear-gradient(#ffb84a, #e07a12); color: #fff; font-weight: 600; }
+/* 協同作戰 (side.ts teamTag): the side under the player's face */
+.pp-team { position: absolute; left: 6px; top: 60px; width: 68px; text-align: center; font-size: 11px; line-height: 15px; font-weight: 800; color: #fff; border-radius: 0 0 14px 14px; pointer-events: none; }
+.pp-team.small { left: 8px; top: 57px; width: 62px; }
+.pp-team.h { background: rgba(47, 116, 216, .92); }
+.pp-team.c { background: rgba(216, 67, 47, .92); }
+/* 協同作戰 (rt-rank.ts): each row's side on its left edge, the two sides' 總資產 at the top */
+.rt-rk.side-h, .rt-rk.side-c { border-left: 4px solid #5aa0ff; padding-left: 1px; }
+.rt-rk.side-c { border-left-color: #ff6a55; }
+.rt-rk.side-h.me, .rt-rk.side-c.me { background: rgba(255, 225, 74, .28); }
+.rt-teams { order: -1; display: grid; gap: 1px; font-size: 10.5px; font-weight: 800; line-height: 1.25; color: #fff; text-shadow: 0 1px 1px #000; white-space: nowrap; }
+.rt-teams .h { color: #9cc5ff; }
+.rt-teams .c { color: #ffab9e; }
+.rt-rank.folded .rt-teams { display: none; }
+
+/* 盛世起航: the sail's 全速前進 switch, beside GO's dice tube */
+.go-full { position: absolute; left: -46%; top: 18%; width: 44%; height: 64%; padding: 0; border: 2px solid #f6d27a; border-radius: 12px; cursor: pointer;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; font: 700 11px/1.15 inherit; color: #fff;
+  background: linear-gradient(#8a96a6, #5a6676); box-shadow: 0 2px 0 #3a4350; text-shadow: 0 1px 1px rgba(0, 0, 0, .5); }
+.go-full.on { background: linear-gradient(#ff8a3a, #d4361b); box-shadow: 0 0 10px rgba(255, 120, 40, .9), 0 2px 0 #7a1d0c; }
+.go-full[hidden] { display: none; }
+.go-slots.full { filter: drop-shadow(0 0 4px #ff8a3a); }

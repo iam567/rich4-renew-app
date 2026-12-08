@@ -11,7 +11,7 @@
  */
 import { PACE_NAMES, type Game } from '../core/game';
 import { Recorder, type GameLog } from '../core/replay';
-import { BOARD_NAMES, BOARDS, FIERCE, LEVEL_NAMES, mapKey, notRanked, scores, WOE, type BoardKey, type RankEntry } from '../core/ranks';
+import { BOARD_NAMES, BOARDS, FIERCE, LEVEL_NAMES, mapKey, NO_BOARDS, notRanked, scores, WOE, type BoardKey, type RankEntry } from '../core/ranks';
 import { ledgerOf, type Ledger } from '../core/stats';
 import { ASSETS, type MapInfo } from './assets';
 import { audio } from './audio';
@@ -53,7 +53,9 @@ export const rankRecorder = (g: Game) => ranked.get(g)?.rec;
 export function startRanked(g: Game) {
   const s = g.settings, t = ticket;
   ticket = null;
-  if (s.party || s.trial || s.realtime || s.myMap || s.challenge || s.monthTasks || g.players.length !== 4 || g.players.filter(p => p.human).length !== 1) return;
+  // (自訂規則: a game without some cards, tools, gods or stocks is not the original — not ranked, the user 2026-11-28)
+  const banned = !!s.ban && Object.values(s.ban).some(l => l?.length);
+  if (banned || s.party || s.trial || s.realtime || s.myMap || s.challenge || s.monthTasks || g.players.length !== 4 || g.players.filter(p => p.human).length !== 1) return;
   // only a game begun on the server's 開局券 (its seed): one begun without the network never ranks
   if (!t || t.seed !== s.seed) return;
   ranked.set(g, { rec: new Recorder(g.animation), token: t.token, settings: JSON.stringify(s) });
@@ -245,7 +247,7 @@ const VIEW = 'rich4.ranks.view';
 /** The boards over `root`: `maps` the game's own maps (開始遊戲's, original then the remake's). */
 export function openRanks(root: HTMLElement, bank: SpriteBank, maps: MapInfo[]): Promise<void> {
   return new Promise(done => {
-    const own = maps.filter(m => !m.hidden).sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'orig' ? -1 : 1));
+    const own = maps.filter(m => !m.hidden && !NO_BOARDS.has(m.id)).sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'orig' ? -1 : 1));
     const saved = (() => { try { return JSON.parse(store.get(VIEW) ?? '{}'); } catch { return {}; } })();
     const view = { board: (BOARDS.includes(saved.board) ? saved.board : 'fast') as BoardKey, map: String(saved.map ?? 'all'), level: Number.isInteger(saved.level) ? saved.level : 3 };
     const ov = document.createElement('div');

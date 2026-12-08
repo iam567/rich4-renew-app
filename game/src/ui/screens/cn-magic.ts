@@ -5,7 +5,8 @@
  * faces; the 道長's lines in a drawn frame, 施法 beside it (landscape) or under it (portrait). The same steps as the
  * original screen (ui/screens/magic.ts): the intro lines, the group, a tap picks a token, a second tap or 施法 casts;
  * a computer's choice plays by itself. The answer is the magic index 0..11. 清明上河's 上清宮 is the same screen with its
- * own hall and talismans (o.theme 'qingming').
+ * own hall and talismans (o.theme 'qingming'), and so is 盛世起航 · 南京城's 朝天宮 (o.theme 'nanjing': a Ming hall, the
+ * talismans of blue-and-white porcelain — the user 2026-12-06, tools/tycoon-art/nanjing_magic.py).
  */
 import { fitOverlay } from './bank';
 import { audio, Sfx, Theme } from '../audio';
@@ -17,9 +18,10 @@ import type { ScreenContext } from './registry';
 import './cn-ui.css';
 import './cn-magic.css';
 
-/** The hall and the twelve talismans: 長安's 玄都觀, or 清明上河's 上清宮 (tools/tycoon-art/qingming_places.py). */
-const artOf = (theme: 'changan' | 'qingming') => `${ASSETS}/maps/remake/${theme}/magic`;
-const TEMPLE = { changan: '玄都觀', qingming: '上清宮' };
+/** The hall and the twelve talismans: 長安's 玄都觀, 清明上河's 上清宮 (tools/tycoon-art/qingming_places.py), 南京城's 朝天宮. */
+export type CnMagicTheme = 'changan' | 'qingming' | 'nanjing';
+const artOf = (theme: CnMagicTheme) => `${ASSETS}/maps/remake/${theme}/magic`;
+const TEMPLE = { changan: '玄都觀', qingming: '上清宮', nanjing: '朝天宮' };
 const LINES = {
   intro: ['進了{T}，就得\n完全照本道的指示！', '本道替你選出\n符合條件的人。', '你來決定他們的命運∼'],
   turn: '輪到你了，請選一道符！',
@@ -31,7 +33,7 @@ const LAYOUT = {
   tall: { W: 1280, H: 1520, bg: [-500, 0, 2280, 1520], cx: 640, cy: 575, rx: 510, ry: 460, tok: 132, lab: 72 },
 };
 
-export interface CnMagicOpts { group: string; targets: Player[]; hint: boolean; auto?: number; caster: number; theme?: 'changan' | 'qingming' }
+export interface CnMagicOpts { group: string; targets: Player[]; hint: boolean; auto?: number; caster: number; theme?: CnMagicTheme }
 
 export function cnMagicScreen(ctx: ScreenContext, o: CnMagicOpts): Promise<number> {
   const ART = artOf(o.theme ?? 'changan'), temple = TEMPLE[o.theme ?? 'changan'];

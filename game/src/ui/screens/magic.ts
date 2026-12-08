@@ -16,6 +16,7 @@ import { centreWords } from '../bubble-text';
 import { cnMagicScreen } from './cn-magic';
 import { CHANGAN_MAP } from '../../core/changan';
 import { QINGMING_MAP } from '../../core/qingming';
+import { NANJING_MAP } from '../../core/shengshi-city';
 import './magic.css';
 
 type Choose = Extract<Ask, { t: 'choose' }>;
@@ -284,8 +285,9 @@ function magicScreen(ctx: ScreenContext, a: Choose, auto?: number): Promise<numb
   const targets = g.players.filter(q => names.includes(nameOf(ctx, q.id)));
   // 長安's 玄都觀 (the user 2026-11-19/20): its own rebuilt screen, the same steps (ui/screens/cn-magic.ts)
   // 清明上河's 上清宮 (the user 2026-11-23): the same screen in its own hall
-  if (g.settings.mapId === CHANGAN_MAP || g.settings.mapId === QINGMING_MAP)
-    return cnMagicScreen(ctx, { group: GROUP_LINES[group], targets, hint: magicHintMode() === 0, auto, caster: a.p, theme: g.settings.mapId === QINGMING_MAP ? 'qingming' : 'changan' });
+  // 盛世起航 · 南京城's 朝天宮 (the user 2026-12-06): the same screen in its Ming hall
+  const hall = g.settings.mapId === CHANGAN_MAP ? 'changan' : g.settings.mapId === QINGMING_MAP ? 'qingming' : g.settings.mapId === NANJING_MAP ? 'nanjing' : undefined;
+  if (hall) return cnMagicScreen(ctx, { group: GROUP_LINES[group], targets, hint: magicHintMode() === 0, auto, caster: a.p, theme: hall });
   // The magic house plays MIDI08 (rich4_magic_house.asm:2269).
   audio.theme(Theme.magic);
   return new Promise(resolve => {

@@ -8,10 +8,12 @@ import { findCountry, flagHtml, myCountry } from './region-flag';
 import { CHARACTERS } from '../core/characters';
 import { today } from '../core/date';
 import { PACE_HINTS, PACE_NAMES, type GameSettings } from '../core/types';
-import { fullOnlyMsg, mapLacks, type MapInfo } from './assets';
+import { fullOnlyMsg, mapLacks, mapStockNames, type MapInfo } from './assets';
+import { customCount, customLabel, emptyCustom, openCustom } from './custom-rules';
+import { ruleOn } from '../core/compat';
 import { audio } from './audio';
 import { FINALE_MAP } from '../core/casino-rules';
-import { AI_LEVELS, cleanContact, cleanNick, CONTACT_KINDS, CONTACT_MAX, EXTRAS, Lobby, myRegion, NICK_MAX, PARTY_CHALLENGE, PARTY_VERSION, rememberedServer, Room, ROOM_MAX, startMsg, TURN_SECONDS, type Contact, type PartyRules, type RoomInfo, type StartMsg } from './party-net';
+import { AI_LEVELS, cleanContact, cleanNick, CONTACT_KINDS, CONTACT_MAX, coopCpus, coopWhy, EXTRAS, Lobby, myRegion, NICK_MAX, PARTY_CHALLENGE, PARTY_VERSION, rememberedServer, Room, ROOM_MAX, SEA_NO_EXTRAS, seaMap, startMsg, TURN_SECONDS, type Contact, type PartyRules, type RoomInfo, type StartMsg } from './party-net';
 import { showContact } from './party-card';
 import { persist } from './keepsake';
 import { RT_LENGTHS, rtMapOk } from '../core/realtime';
@@ -24,7 +26,7 @@ import { bars, grade } from './party-hud';
 import { findLan, lanSupported, type LanServer } from './lan-find';
 import { gameStart, setReportName, watchErrors } from './party-report';
 import { RULE_ITEMS, RULE_LABELS } from './rule-options';
-import { sameVersion, verOf } from './party-version';
+import { roomLevel, sameVersion, verOf } from './party-version';
 import { inlineChat } from './party-chat';
 import { mapCards } from './party-maps';
 import { uiAlert, uiConfirm, uiPrompt } from './dialog';
@@ -67,9 +69,10 @@ type SetKey = keyof typeof RULE_LABELS | 'turnSec';
 const SET_KEYS: SetKey[] = ['fundIndex', 'traffic', 'landLimitIndex', 'daysLimitIndex', 'victoryIndex', 'turnSec'];
 const SET_LABEL = (k: SetKey) => (k === 'turnSec' ? '等待時間' : RULE_LABELS[k]);
 const SET_ITEMS = (k: SetKey): readonly string[] => (k === 'turnSec' ? TURN_SECONDS.map(s => `${s} 秒`) : RULE_ITEMS[k]);
-function rulesHtml(rules: PartyRules, host: boolean, rt = false): string {
+function rulesHtml(rules: PartyRules, host: boolean, rt = false, sea = false): string {
   // 即時制: no day or money target, no time per decision (docs/rules/31)
-  const keys = rt ? SET_KEYS.filter(k => k !== 'daysLimitIndex' && k !== 'victoryIndex' && k !== 'turnSec') : SET_KEYS;
+  // 盛世起航: ships only — no ride, no land or day limit, no money target (party-net.ts seaMap)
+  const keys = SET_KEYS.filter(k => !(rt && (k === 'daysLimitIndex' || k === 'victoryIndex' || k === 'turnSec')) && !(sea && k !== 'fundIndex' && k !== 'turnSec'));
   return `<div class="pt-tiles">${keys.map(k => {
     const v = SET_ITEMS(k)[rules[k]];
     // .pt-tin: laid out by the tile's own width (party.css): one line where it fits, else the label above.
@@ -79,19 +82,21 @@ function rulesHtml(rules: PartyRules, host: boolean, rt = false): string {
   }).join('')}</div>`;
 }
 /** 追加玩法 (party-net.ts EXTRAS) that apply to the room (乞丐 not in 即時制). */
-const extrasFor = (rt: boolean) => EXTRAS.filter(x => !(rt && 'turnBased' in x && x.turnBased));
+const extrasFor = (rt: boolean, sea = false) => EXTRAS.filter(x => !(rt && 'turnBased' in x && x.turnBased) && !(sea && x.bit & SEA_NO_EXTRAS));
 /**
- * 追加玩法's row (the user 2026-11-08: the new rules would not fit a row each): how many are on, a tap opens the window
- * with every one (extrasSheet) — switches for the host, what is on for everyone else.
+ * 追加玩法 and 自訂規則 (the user 2026-11-08 / 11-28): one row of two tiles like the settings above — what is on, a tap
+ * opens the window (switches for the host, what is on for everyone else). Gold once something is on.
  */
-function extrasRow(on: number, rt: boolean): string {
-  const list = extrasFor(rt), n = list.filter(x => on & x.bit).length;
-  return `<div class="pt-choice hot${n ? ' on' : ''}"><div class="pt-cin"><span>追加玩法</span><div class="pt-seg"><button class="on" data-a="extras">已開 ${n}／${list.length} ›</button></div></div></div>`;
+function moreRow(r: Room, rt: boolean): string {
+  const list = extrasFor(rt, seaMap(r.map)), n = list.filter(x => r.rules.extras & x.bit).length;
+  const ok = ruleOn(roomLevel(r.members.map(m => m.ver)), 'custom-ban'), c = r.rules.custom ?? emptyCustom(), m = customCount(c);
+  return `<div class="pt-tiles pt-more"><button class="pt-tile pt-mbtn${n ? ' on' : ''}" data-a="extras"><span>追加玩法</span><b>已開 ${n}／${list.length} ›</b></button>`
+    + `<button class="pt-tile pt-mbtn${m && ok ? ' on' : ''}" data-a="custom"><span>自訂規則</span><b>${ok ? customLabel(c) : '版本較舊不能用'}</b></button></div>`;
 }
 /** 追加玩法's window: each new rule, what it does, and its switch (the host's) or whether it is on. */
-function extrasSheet(on: number, host: boolean, rt: boolean): string {
+function extrasSheet(on: number, host: boolean, rt: boolean, sea = false): string {
   return `<div class="msg sheet pt-ex"><b class="pt-ex-t">追加玩法</b><small class="pt-ex-s">${host ? '原版沒有的新玩法，房主可以一個一個開關' : '房主決定開哪些'}</small>
-    ${extrasFor(rt).map(x => `<div class="pt-ex-row${on & x.bit ? ' on' : ''}"><div><b>${x.name}</b><small>${x.desc}</small></div>${host
+    ${extrasFor(rt, sea).map(x => `<div class="pt-ex-row${on & x.bit ? ' on' : ''}"><div><b>${x.name}</b><small>${x.desc}</small></div>${host
       ? `<button class="pt-ex-sw${on & x.bit ? ' on' : ''}" data-ex="${x.bit}" aria-label="${on & x.bit ? '關閉' : '開啟'}${x.name}"><i></i></button>`
       : `<em>${on & x.bit ? '開' : '關'}</em>`}</div>`).join('')}
     <div class="choices"><button class="candy yes" data-a="extras-close">好</button></div></div>`;
@@ -109,6 +114,18 @@ function choiceRow(label: string, items: { v: number; text: string }[], on: numb
  */
 /** The room plays 即時制 (its rule on, on a standard map). */
 const rtRoom = (r: Room) => !!r.rules.realtime && rtMapOk(Number(r.map));
+/** Why the room cannot play 協同作戰 now ('' it can: party-net.ts coopWhy). */
+const coopNo = (r: Room) => coopWhy(r.map, r.members.length, roomLevel(r.members.map(m => m.ver)), rtRoom(r));
+/**
+ * 協同作戰's switch under the room code (the user 2026-11-28: 「普通作戰 / 協同作戰」): the host's to change, everyone
+ * sees it; greyed with the reason when the room cannot play it (即時制, 大富翁城, an older phone, no seat for a computer).
+ */
+function coopSwitch(r: Room, host: boolean): string {
+  const why = coopNo(r), on = !why && !!r.rules.coop, off = !!why || !host;
+  return `<div class="pt-coop${on ? ' on' : ''}${why ? ' no' : ''}"><div class="pt-seg">
+    <button class="${on ? '' : 'on'}" data-co="0"${off ? ' disabled' : ''}>普通作戰</button><button class="${on ? 'on' : ''}" data-co="1"${off ? ' disabled' : ''}>協同作戰</button></div>
+    <small>${why || (on ? '玩家一隊對電腦一隊（不能途中加入）<br>隊友不收過路費、不互相陷害，快破產時可以送錢救人' : '')}</small></div>`;
+}
 /**
  * The note when a room turns to 即時制 (the user 2026-11-08): the author could not test it with friends; whoever can,
  * please do and report on GitHub. At the top, about 8 s; its × closes it sooner.
@@ -126,8 +143,8 @@ function rtTesters() {
 
 function roomTags(x: RoomInfo): string {
   const t = Number.isFinite(x.turn) ? Math.trunc(x.turn as number) : 0, ai = Number.isInteger(x.ai) ? (x.ai as number) : -1, ch = Number.isInteger(x.ch) && (x.ch as number) > 0;
-  if (!t && ai < 0 && !ch && !x.drop && !x.rt) return '';
-  return `<i class="pt-rtags">${x.rt ? '<i class="pt-rtag rt">即時制</i>' : ''}${x.drop ? '<i class="pt-rtag drop">可途中加入</i>' : ''}${ch ? '<i class="pt-rtag ch">挑戰模式</i>' : ''}${t ? `<i class="pt-rtag${t <= 20 ? ' quick' : ''}">每步 ${t} 秒</i>` : ''}${ai >= 0 && AI_LEVELS[ai] ? `<i class="pt-rtag${ai === 3 ? ' hell' : ''}">電腦${AI_LEVELS[ai]}</i>` : ''}</i>`;
+  if (!t && ai < 0 && !ch && !x.drop && !x.rt && !x.co) return '';
+  return `<i class="pt-rtags">${x.rt ? '<i class="pt-rtag rt">即時制</i>' : ''}${x.co ? '<i class="pt-rtag co">協同作戰</i>' : ''}${x.drop ? '<i class="pt-rtag drop">可途中加入</i>' : ''}${ch ? '<i class="pt-rtag ch">挑戰模式</i>' : ''}${t ? `<i class="pt-rtag${t <= 20 ? ' quick' : ''}">每步 ${t} 秒</i>` : ''}${ai >= 0 && AI_LEVELS[ai] ? `<i class="pt-rtag${ai === 3 ? ' hell' : ''}">電腦${AI_LEVELS[ai]}</i>` : ''}</i>`;
 }
 
 /** 局域網房間: this is the PC version (its server, desktop/lan-relay.cjs). */
@@ -252,13 +269,15 @@ export function openParty(d: PartyDeps): void {
   const token = `p-${Math.random().toString(36).slice(2, 10)}`;
   const info = (r: Room): RoomInfo => r.shared ? infoShared(r) : { ...infoShared(r), code: token, host: '', map: '', private: true };
   const infoShared = (r: Room): RoomInfo => ({ code: r.code, host: r.members[0]?.name ?? '', character: r.members[0]?.character ?? 0, map: mapName(r.map), players: r.members.length, max: ROOM_MAX, at: Date.now(), region: r.members[0]?.region, cc: r.members[0]?.cc, ...(r.ver ? { ver: r.ver } : {}),
-    turn: TURN_SECONDS[r.rules.turnSec], ai: r.rules.aiLevel, ...(r.rules.challenge && Number(r.map) !== FINALE_MAP ? { ch: r.rules.challenge } : {}),
-    ...(r.rules.dropIn && !rtRoom(r) ? { drop: true } : {}), ...(rtRoom(r) ? { rt: true } : {}), ...(r.started ? { playing: true, free: r.freeSeats().length, watch: r.watchCount, ...(r.allowWatch ? {} : { nowatch: true }) } : {}) });
+    turn: TURN_SECONDS[r.rules.turnSec], ai: r.rules.aiLevel, ...(r.rules.challenge && Number(r.map) !== FINALE_MAP && !seaMap(r.map) ? { ch: r.rules.challenge } : {}),
+    ...(r.rules.dropIn && !rtRoom(r) ? { drop: true } : {}), ...(rtRoom(r) ? { rt: true } : {}), ...(coopCpus(r) ? { co: true } : {}), ...(r.started ? { playing: true, free: r.freeSeats().length, watch: r.watchCount, ...(r.allowWatch ? {} : { nowatch: true }) } : {}) });
 
   function roomView(r: Room) {
     inParty('room');
     /** Computers up to this many players (4 or 8), or 0: players only. */
     let fill = 4;
+    /** 自訂規則's window while open (a guest's follows the host). */
+    let crWin: { update(c: import('./custom-rules').CustomRules): void } | null = null;
     show(r.shared ? '共享房間' : '私享房間', `<div class="pt-dyn"></div>
       <div class="pt-row pt-me"><b>名字</b><div class="pt-cin2"><input class="pt-nick" maxlength="${NICK_MAX}" enterkeyhint="done" value="${esc(myNick())}"><button class="chip pt-cbtn"></button></div></div>
       <p class="pt-hint">名字最多 ${NICK_MAX} 字；聯絡方式只有同房間的玩家點你的頭像才看得到</p>
@@ -330,36 +349,45 @@ export function openParty(d: PartyDeps): void {
       if (mine) nick.placeholder = CHARACTERS[mine.character].name;
       if (fill && fill <= r.members.length) fill = fill === 4 ? 0 : fill; // 補滿4人 with four players already: players only
       if (r.rules.dropIn && !rtRoom(r) && !fill && r.members.length < 4) fill = 4; // 途中加入: computers keep the seats for whoever comes
-      const seats = [...r.members.map(m => ({ m, cpu: false })), ...(fill ? Array.from({ length: Math.max(0, fill - r.members.length) }, () => ({ m: null, cpu: true })) : [])];
+      // 協同作戰: the room's number of computers, the two sides told apart
+      const co = coopCpus(r), coMax = ROOM_MAX - r.members.length;
+      const cpuSeats = co || (fill ? Math.max(0, fill - r.members.length) : 0);
+      const seats = [...r.members.map(m => ({ m, cpu: false })), ...Array.from({ length: cpuSeats }, () => ({ m: null, cpu: true }))];
       // Two halves (side by side on a landscape phone, one under the other otherwise): who and where / the settings.
       dyn.innerHTML = `<div class="pt-half">
         <div class="pt-code"><small>房間碼</small><b class="${r.code.length > 4 ? 'long' : ''}">${r.code}</b>${netConfig.lan && lanHost.urls.length ? '' : netConfig.server ? `<em>${r.shared ? '已公開在這個私服的「遊戲大廳」' : '朋友在「進入房間」輸入房間碼就能進來'}</em><em class="pt-srvaddr">私服地址 ${esc(netConfig.server.addr)}</em>` : r.shared ? '<em>已公開在「遊戲大廳」</em>' : '<em>把房間碼告訴朋友</em>'}</div>
         ${netConfig.lan && lanHost.urls.length && host ? `<div class="pt-lanqr"><small>同一個 Wi-Fi 的朋友打開大富翁4 App，派對模式 →「局域網房間」就搜得到這個房間<br><em>搜不到時手動輸入地址 <span>${esc(lanHost.urls[0].replace('http://', ''))}</span></em></small></div>` : ''}
-        <div class="pt-seats${seats.length > 4 ? " many" : ""}">${seats.map((x, i) => {
-          if (!x.m) return '<div class="pt-seat cpu"><span>電腦</span></div>';
+        ${coopSwitch(r, host)}
+        ${co ? `<div class="pt-sides"><b class="h">玩家隊 ${r.members.length} 人</b><i>對</i><b class="c">電腦隊 ${co} 台</b></div>` : ''}
+        <div class="pt-seats${seats.length > 4 ? " many" : ""}${co ? ' coop' : ''}">${seats.map((x, i) => {
+          if (!x.m) return `<div class="pt-seat cpu${co ? ' side-c' : ''}"><span>電腦</span></div>`;
           const me = x.m.id === r.myId, votes = r.votes.get(x.m.id), voted = votes?.has(r.myId);
-          return `<div class="pt-seat${me ? ' me' : ''}" ${me ? 'data-a="char"' : `data-who="${esc(x.m.id)}"`}><img src="${face(x.m.character)}" alt=""><b>${flagHtml(x.m)}${esc(x.m.name)}</b>
+          return `<div class="pt-seat${me ? ' me' : ''}${co ? ' side-h' : ''}" ${me ? 'data-a="char"' : `data-who="${esc(x.m.id)}"`}><img src="${face(x.m.character)}" alt=""><b>${flagHtml(x.m)}${esc(x.m.name)}</b>
             <small class="pt-role">${me ? '點我換角色' : `${x.m.nick ? `${esc(CHARACTERS[x.m.character].name)}・` : ''}${i === 0 ? '房主' : '玩家'}`}</small>
             <small class="pt-ping" data-pid="${esc(x.m.id)}"></small>
             ${me ? '' : `<button class="chip pt-kick${voted ? ' on' : ''}" data-kick="${x.m.id}"${voted ? ' disabled' : ''}>請出 ${votes?.size ?? 0}/2</button>`}</div>`;
         }).join('')}</div>
         <div class="pt-mapline">${(src => src ? `<img src="${src}" alt="">` : '')(mapThumb(r.map))}<span>地圖</span><b>${esc(mapName(r.map))}</b></div></div>
-        <div class="pt-half">${rulesHtml(r.rules, host, rtRoom(r))}
-        ${host ? choiceRow('空位', [...(r.members.length < 4 ? [{ v: 4, text: '電腦補滿4人' }] : []), { v: 8, text: '電腦補滿8人' }, ...(r.rules.dropIn ? [] : [{ v: 0, text: '只有玩家' }])], fill, true, 'fill') : ''}
+        <div class="pt-half">${rulesHtml(r.rules, host, rtRoom(r), seaMap(r.map))}
+        ${co ? choiceRow('電腦人數', Array.from({ length: coMax }, (_, k) => ({ v: k + 1, text: `${k + 1}` })), co, host, 'cn')
+          : host ? choiceRow('電腦補位', [...(r.members.length < 4 ? [{ v: 4, text: '補滿4人' }] : []), { v: 8, text: '補滿8人' }, ...(r.rules.dropIn ? [] : [{ v: 0, text: '不要電腦' }])], fill, true, 'fill') : ''}
         ${rtMapOk(Number(r.map)) ? choiceRow('玩法', [{ v: 0, text: '回合制' }, { v: 1, text: '即時制（測試版）' }], r.rules.realtime, host, 'rt', r.rules.realtime ? ' hot on' : ' hot') : ''}
-        ${rtRoom(r) ? choiceRow('對局時間', RT_LENGTHS.map((m, v) => ({ v, text: m ? `${m} 分鐘` : '無限制' })), r.rules.rtLen, host, 'rl') : choiceRow('途中加入', [{ v: 0, text: '關' }, { v: 1, text: '開（可先開始）' }], r.rules.dropIn, host, 'di', r.rules.dropIn ? ' hot on' : ' hot')}
+        ${rtRoom(r) ? choiceRow('對局時間', RT_LENGTHS.map((m, v) => ({ v, text: m ? `${m} 分鐘` : '無限制' })), r.rules.rtLen, host, 'rl') : co ? '' : choiceRow('途中加入', [{ v: 0, text: '關' }, { v: 1, text: '開（可先開始）' }], r.rules.dropIn, host, 'di', r.rules.dropIn ? ' hot on' : ' hot')}
         ${choiceRow('電腦難度', AI_LEVELS.map((text, v) => ({ v, text })), r.rules.aiLevel, host, 'ai')}
         ${choiceRow('遊戲節奏', PACE_NAMES.map((text, v) => ({ v, text })), r.rules.pace ?? 1, host, 'pc')}
         ${r.rules.pace === 0 || r.rules.pace === 2 ? `<p class="pt-hint">${PACE_NAMES[r.rules.pace]}：${PACE_HINTS[r.rules.pace]}</p>` : ''}
-        ${extrasRow(r.rules.extras, rtRoom(r))}
-        ${Number(r.map) === FINALE_MAP || rtRoom(r) ? '' : choiceRow('挑戰模式', PARTY_CHALLENGE.map((text, v) => ({ v, text })), r.rules.challenge, host, 'ch', r.rules.challenge ? ' hot on' : ' hot')}
-        <p class="pt-wait">${host ? (r.members.length < 2 && !r.rules.dropIn ? '等待朋友加入…' : r.members.length < 2 ? '可以先和電腦開始，朋友之後加入會接手電腦' : `${r.members.length} 位玩家，可以開始了`) : '等待房主開始遊戲…'}</p></div>`;
-      const ready = r.members.length >= 2 || (!!r.rules.dropIn && !rtRoom(r));
+        ${moreRow(r, rtRoom(r))}
+        ${Number(r.map) === FINALE_MAP || seaMap(r.map) || rtRoom(r) ? '' : choiceRow('挑戰模式', PARTY_CHALLENGE.map((text, v) => ({ v, text })), r.rules.challenge, host, 'ch', r.rules.challenge ? ' hot on' : ' hot')}
+        <p class="pt-wait">${host && co ? `${r.members.length} 位玩家對 ${co} 台電腦，可以開始了` : host ? (r.members.length < 2 && (r.rules.dropIn || fill) && !rtRoom(r) ? '可以先和電腦開始，朋友之後加入會接手電腦' : r.members.length < 2 && fill ? `可以和 ${fill - 1} 台電腦開始` : r.members.length < 2 ? '等待朋友加入…' : `${r.members.length} 位玩家，可以開始了`) : '等待房主開始遊戲…'}</p></div>`;
+      // one player alone with the computers (the user 2026-11-28: 「我都開始不了遊戲」): fine whenever computers fill the seats
+      const ready = r.members.length >= 2 || (!!r.rules.dropIn && !rtRoom(r)) || co > 0 || fill > r.members.length;
       acts.innerHTML = `<button class="candy ghost" data-a="home">${host ? '解散房間' : '離開房間'}</button>${host ? `<button class="candy yes" data-a="go"${ready ? '' : ' disabled'}>開始遊戲</button>` : ''}`;
       shrinkText(dyn, '.pt-seat b, .pt-seat small.pt-role', 8); // one line each, smaller where the seat is narrow
       // 追加玩法's window, when open, follows the rules (the host's switches; a guest sees them change)
       const ex = box.querySelector<HTMLElement>('.pt-ex-ov');
-      if (ex) ex.innerHTML = extrasSheet(r.rules.extras, host, rtRoom(r));
+      if (ex) ex.innerHTML = extrasSheet(r.rules.extras, host, rtRoom(r), seaMap(r.map));
+      // 自訂規則's window, when open on a guest's phone, follows the host's choice
+      if (crWin && !host) crWin.update(r.rules.custom ?? emptyCustom());
     };
     /** Each seat's ping (the host's table, every heartbeat): only the small lines, so nothing else jumps. */
     const pings = () => {
@@ -432,15 +460,34 @@ export function openParty(d: PartyDeps): void {
       const rl = t.closest<HTMLElement>('[data-rl]')?.dataset.rl;
       if (rl !== undefined && r.host) { audio.ui('click'); r.setRules({ rtLen: Number(rl) }); return; }
       const di = t.closest<HTMLElement>('[data-di]')?.dataset.di;
-      if (di !== undefined && r.host) { audio.ui('click'); r.setRules({ dropIn: Number(di) }); return; }
+      if (di !== undefined && r.host) { audio.ui('click'); r.setRules({ dropIn: Number(di), ...(Number(di) ? { coop: undefined } : {}) }); return; }
+      // 協同作戰: on with as many computers as fill the room to four (at least one), or the host's last number
+      const cov = t.closest<HTMLElement>('[data-co]')?.dataset.co;
+      if (cov !== undefined && r.host) {
+        const why = coopNo(r);
+        if (why && cov === '1') { audio.ui('error'); void uiAlert(why); return; }
+        audio.ui('click');
+        r.setRules({ coop: cov === '1' ? r.rules.coop ?? Math.max(1, Math.min(4 - r.members.length, ROOM_MAX - r.members.length)) : undefined });
+        return;
+      }
+      const cn = t.closest<HTMLElement>('[data-cn]')?.dataset.cn;
+      if (cn !== undefined && r.host) { audio.ui('click'); r.setRules({ coop: Number(cn) }); return; }
       const ex = t.closest<HTMLElement>('[data-ex]')?.dataset.ex;
       if (ex !== undefined && r.host) { audio.ui('click'); r.setRules({ extras: r.rules.extras ^ Number(ex) }); return; }
       if (a === 'extras') {
         audio.ui('click');
         const ov = document.createElement('div');
         ov.className = 'slots-overlay pt-ex-ov';
-        ov.innerHTML = extrasSheet(r.rules.extras, r.members[0]?.id === r.myId, rtRoom(r));
+        ov.innerHTML = extrasSheet(r.rules.extras, r.members[0]?.id === r.myId, rtRoom(r), seaMap(r.map));
         box.append(ov);
+        return;
+      }
+      if (a === 'custom') {
+        audio.ui('click');
+        if (!ruleOn(roomLevel(r.members.map(m => m.ver)), 'custom-ban')) { void uiAlert('房間裡有手機的版本較舊，這一局不能用自訂規則'); return; }
+        const id = Number(r.map), stocks = isLibKey(r.map) || id === FINALE_MAP ? null : mapStockNames(id).catch(() => null);
+        crWin = openCustom({ root: box, bank: d.bank, value: r.rules.custom ?? emptyCustom(), stocks, edit: r.members[0]?.id === r.myId,
+          changed: c => r.setRules({ custom: customCount(c) ? c : undefined }), closed: () => { crWin = null; } });
         return;
       }
       if (a === 'extras-close' || t.classList.contains('pt-ex-ov')) { audio.ui('no'); box.querySelector('.pt-ex-ov')?.remove(); return; }
@@ -459,8 +506,10 @@ export function openParty(d: PartyDeps): void {
         return;
       }
       if (a === 'home') { audio.ui('no'); home(); box.onclick = menu; return; }
-      if (a === 'go' && r.members[0]?.id === r.myId && (r.members.length >= 2 || (r.rules.dropIn && !rtRoom(r)))) {
+      if (a === 'go' && r.members[0]?.id === r.myId && (r.members.length >= 2 || (r.rules.dropIn && !rtRoom(r)) || coopCpus(r) > 0 || fill > r.members.length)) {
         audio.ui('yes');
+        // alone with the computers (the user 2026-11-28): friends who come later take a computer's seat (途中加入)
+        if (r.members.length < 2 && !coopCpus(r) && !rtRoom(r) && !r.rules.dropIn) r.setRules({ dropIn: 1 });
         const s = startMsg(r, fill, today(), (Math.random() * 2 ** 32) >>> 0);
         if (!isLibKey(r.map)) { r.start(s); return; }
         // a library map: built here first, its cards and rules into the settings, the same id on every phone

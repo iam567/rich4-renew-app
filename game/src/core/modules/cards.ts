@@ -208,6 +208,8 @@ export class Cards {
   /** New game: fill the pool from the card table (04 §1). */
   init(): void {
     this.remaining = this.g.hellRules() ? hellSupply(this.g.players.length) : deckSupply(!!this.g.world);
+    // 自訂規則: a banned card has no copies — never drawn, never on a shelf
+    this.remaining = this.remaining.map((n, i) => (this.g.banned('cards', i + 1) ? 0 : n));
     for (const p of this.g.players) p.cards = [];
   }
 
@@ -238,7 +240,7 @@ export class Cards {
   receive(p: Player, id: number): boolean {
     // A map's own card (歌舞伎町 37) has no pool: it is in no `remaining` slot.
     const own = id > this.remaining.length && this.g.rules?.ownCards?.includes(id);
-    if (id < 1 || (id > this.remaining.length && !own)) return false;
+    if (id < 1 || (id > this.remaining.length && !own) || this.g.banned('cards', id)) return false;
     // 地獄: never more copies than the pool holds, never a second one in a hand (a gift of it is lost)
     if (!own && this.g.hellRules() && (this.remaining[id - 1] <= 0 || this.hellHeld(p, id))) return false;
     const stack = stackOf(this.g);
@@ -390,7 +392,7 @@ export class Cards {
         return;
       }
       // 大富豪模式: one tile a slot, 「×3」 on a stack (its first copy is the one used).
-      const options: Option[] = handStacks(p.cards, stackOf(this.g)).map(st => ({ label: cardName(st.id), value: st.first, detail: cardDef(st.id)?.text, icon: { archive: 'Data', id: 570 + st.id }, ...(st.n > 1 ? { badge: `×${st.n}` } : {}) }));
+      const options: Option[] = handStacks(p.cards, stackOf(this.g)).map(st => ({ label: cardName(st.id), value: st.first, detail: this.g.rules?.cardText?.(this.g, p, st.id) ?? cardDef(st.id)?.text, icon: { archive: 'Data', id: 570 + st.id }, ...(st.n > 1 ? { badge: `×${st.n}` } : {}) }));
       const a = yield ask({ t: 'choose', p: p.id, title: '使用卡片', options, cancellable: true, layout: 'cards' });
       if (typeof a !== 'number' || a < 0 || a >= p.cards.length) return;
       const id = p.cards[a];
@@ -406,6 +408,8 @@ export class Cards {
   /** Card effect functions (04 §3). Returns false when nothing happened; the card is then kept. */
   private *play(p: Player, id: number, human: boolean): Flow<boolean> {
     const g = this.g, pi = g.priceIndex, me = p.id;
+    const own = g.rules?.cardEffect?.(g, p, id, human);   // 盛世起航 at sea: 紅卡, 黑卡
+    if (own) return yield* own;
     switch (id) {
       case 1: { // 均富卡 §3.1
         this.consume(p, 1);
@@ -434,7 +438,7 @@ export class Cards {
       case 3: { // 購地卡 §3.3
         if (g.isBeggar(p)) { if (human) yield* g.say(me, '乞丐不能買地'); return false; } // 派對模式's 乞丐
         const ref = g.node(p.node).ref, plot = this.plot(ref);
-        if (!plot || plot.owner === 0 || plot.owner === me + 1 || this.shieldedRef(p, ref)) return false;
+        if (!plot || plot.owner === 0 || plot.owner === me + 1 || this.sparedRef(p, ref)) return false;
         const level = plot.level;
         // 大富翁城 (docs/rules/19 §3.6): a hall at what was paid for it (plot, build, upgrades).
         const worth = ref > 4000 && g.rules?.facilityWorth ? g.rules.facilityWorth(plot as Facility) : plot.price + level * this.perLevel(ref);
@@ -456,9 +460,9 @@ export class Cards {
       }
       case 4: case 5: { // 換地卡 §3.4 / 換屋卡 §3.5
         const ref = g.node(p.node).ref;
-        if (!this.plot(ref) || this.shieldedRef(p, ref)) return false;
+        if (!this.plot(ref) || this.sparedRef(p, ref)) return false;
         const big = ref > 4000;
-        const other = yield* this.pickRef(p, human, '請選擇另一塊土地', this.plotRefs(r => r !== ref && (r > 4000) === big));
+        const other = yield* this.pickRef(p, human, '請選擇另一塊土地', this.plotRefs(r => r !== ref && (r > 4000) === big), true);
         if (other <= 0) return false;
         // 換屋卡 swaps buildings of one kind only: a computer's pick of a facility from a lot (or the reverse) did
         // nothing but crash (found 2026-11-08 by the 即時制 simulations); kept as it was for 換地卡's owners
@@ -484,16 +488,17 @@ export class Cards {
         return true;
       }
       case 6: { // 轉向卡 §3.6
-        const t = yield* this.pickPlayer(p, human, '請選擇轉向對象', this.actors(p, true));
+        const t = yield* this.pickPlayer(p, human, '請選擇轉向對象', this.actors(p, true), true, false); // (協同作戰: may help a teammate too)
         if (t < 0) return false;
         this.consume(p, 6);
         g.places.turnAround(this.walker(t));
+        if (t < g.npcBase) g.rules?.turned?.(g, g.players[t]);   // 盛世起航 at sea: the ship's course
         yield { t: 'fx', kind: 'turn-around', p: me, target: t };
         return true;
       }
       case 7: { // 改建卡 §3.7
         const ref = g.node(p.node).ref, plot = this.plot(ref);
-        if (!plot || plot.level === 0) return false;
+        if (!plot || plot.level === 0 || this.sparedRef(p, ref)) return false; // (協同作戰: not a teammate's building)
         if (ref < 4000) {
           const l = plot as Land;
           l.chain = !l.chain;
@@ -513,7 +518,7 @@ export class Cards {
       case 8: { // 拍賣卡 §3.8
         if (g.rt) { if (human) yield* this.say(p, '即時制沒有拍賣'); return false; } // (the user 2026-11-08)
         const ref = g.node(p.node).ref, plot = this.plot(ref);
-        if (!plot || this.shieldedRef(p, ref)) return false;
+        if (!plot || this.sparedRef(p, ref)) return false;
         if (plot.owner) g.addHostility(plot.owner - 1, me, Math.trunc((plot.price * pi * (plot.level + 2)) / 5));
         // rich4_card_paimaika.asm: the owner's card[2][7] (face 1) before the auction opens.
         if (plot.owner && plot.owner !== me + 1) yield { t: 'fx', kind: 'card-line', p: plot.owner - 1, data: { card: 8, role: 2 } };
@@ -552,7 +557,7 @@ export class Cards {
       case 10: { // 惡魔卡 §3.10
         // 大富翁城 (docs/rules/19 §3.6): a hall of one owner, then every hall of that owner one level down.
         const halls = !!g.rules?.casinoItems;
-        const ref = yield* this.pickRef(p, human, halls ? '請選擇一座賭場（它的地主所有賭場降一級）' : '請選擇土地', this.plotRefs(r => !halls || (r > 4000 && (this.plot(r)?.owner ?? 0) > 0 && (this.plot(r)?.level ?? 0) > 0)));
+        const ref = yield* this.pickRef(p, human, halls ? '請選擇一座賭場（它的地主所有賭場降一級）' : '請選擇土地', this.plotRefs(r => !halls || (r > 4000 && (this.plot(r)?.owner ?? 0) > 0 && (this.plot(r)?.level ?? 0) > 0)), true);
         if (ref <= 0) return false;
         this.consume(p, 10);
         const owner = halls ? this.plot(ref)!.owner : 0;
@@ -569,7 +574,7 @@ export class Cards {
         return true;
       }
       case 11: { // 怪獸卡 §3.11
-        const ref = yield* this.pickRef(p, human, '請選擇建築', this.plotRefs(r => this.builtNotMine(p, r)));
+        const ref = yield* this.pickRef(p, human, '請選擇建築', this.plotRefs(r => this.builtNotMine(p, r)), true);
         if (ref <= 0) return false;
         this.consume(p, 11);
         const plot = this.plot(ref)!, from = plot.level;
@@ -587,7 +592,7 @@ export class Cards {
           ref = t.ref; slot = t.slot;
         } else if (this.aiArg0 >= OBJECT_TARGET) { objectNode = this.aiArg0 - OBJECT_TARGET; slot = g.objects.idAt(objectNode); }
         else ref = this.aiArg0;
-        if (!slot && !objectNode && (!this.plot(ref) || this.shieldedRef(p, ref))) return false;
+        if (!slot && !objectNode && (!this.plot(ref) || this.sparedRef(p, ref))) return false;
         this.consume(p, 12);
         if (slot || objectNode) {
           // _rich4_remove_object: back to the shop's supply; a carried bomb also leaves its carrier (+0x40 = 0).
@@ -662,7 +667,7 @@ export class Cards {
         this.consume(p, 15);
         const who: number[] = [];
         for (const q of g.players) {
-          if (q.id === me || q.whoPlays === 0 || !q.placed || g.offRoad(q) || this.shielded(p, q.id)) continue;
+          if (q.id === me || q.whoPlays === 0 || !q.placed || g.offRoad(q) || this.spared(p, q.id)) continue;
           g.addHostility(q.id, me, 150 * pi);
           q.sleepwalk = 0; q.sleep = 5; q.monthBadDays += 5;
           who.push(q.id);
@@ -728,7 +733,7 @@ export class Cards {
         const before = market.stocks.map(x => x.price);
         let slot: number;
         if (human) {
-          const options: Option[] = market.stocks.map((x, value) => ({ label: x.name, value }));
+          const options: Option[] = market.stocks.map((x, value) => ({ label: x.name, value })).filter(o => !g.banned('stocks', o.value));
           const a = yield ask({ t: 'choose', p: me, title: id === 24 ? '請選擇要漲停的股票' : '請選擇要跌停的股票', options, cancellable: true, screen: 'stock-pick' });
           if (typeof a !== 'number' || !market.stocks[a]) return false;
           slot = a;
@@ -771,7 +776,7 @@ export class Cards {
       case 27: case 28: { // 漲價卡 §3.27 / 查封卡 §3.28
         // 大富翁城 (docs/rules/19 §3.6): 漲價卡 on one's own hall (門票 ×2 for its days).
         const own = id === 27 && !!g.rules?.casinoItems;
-        const ref = yield* this.pickRef(p, human, own ? '請選擇自己的賭場' : '請選擇土地', this.plotRefs(r => !own || (r > 4000 && this.plot(r)?.owner === me + 1 && (this.plot(r)?.level ?? 0) > 0)));
+        const ref = yield* this.pickRef(p, human, own ? '請選擇自己的賭場' : '請選擇土地', this.plotRefs(r => !own || (r > 4000 && this.plot(r)?.owner === me + 1 && (this.plot(r)?.level ?? 0) > 0)), id === 28);
         if (ref <= 0) return false;
         this.consume(p, id);
         const state = id === 27 ? 0x50 : 0x51;
@@ -974,9 +979,12 @@ export class Cards {
     // 大富豪模式: a punishment (hotel, hospital, prison) is a place in this city — passed on only to someone here
     // (a 嫁禍 of a hotel stay once sent a rival in another city into this city's hotel square, 2026-11-20).
     if (mode === 0 && g.world) local = true;
+    // 盛世起航: the city and the sea are two places — nothing is passed from one to the other (seen 2026-12-06: a city
+    // player's 嫁禍 of a hospital stay put a ship back on a city square)
+    if (g.rules?.elsewhere) local = true;
     let target: number;
     if (g.isHuman(p)) {
-      const cands = g.players.filter(q => q.id !== p.id && q.whoPlays !== 0 && (!local || g.here(q)));
+      const cands = g.players.filter(q => q.id !== p.id && q.whoPlays !== 0 && (!local || g.here(q)) && !g.teammates(p, q));
       if (!cands.length) return -1;
       if (cands.length === 1) {
         const yes = yield ask({ t: 'yesno', p: p.id, kind: 'frame-card', text: `是否使用嫁禍卡嫁禍給${g.name(cands[0].id)}？` });
@@ -998,7 +1006,7 @@ export class Cards {
       target = this.mostHostile(p);
       if (target >= 0 && local && !g.here(g.players[target])) target = -1;
       if (target < 0) {
-        const others = g.players.filter(q => q.id !== p.id && q.whoPlays !== 0 && !g.offRoad(q) && (!local || g.here(q)));
+        const others = g.players.filter(q => q.id !== p.id && q.whoPlays !== 0 && !g.offRoad(q) && (!local || g.here(q)) && !g.teammates(p, q));
         if (!others.length) return -1;
         target = others[g.rng.below(others.length)].id;
       }
@@ -1033,6 +1041,8 @@ export class Cards {
     const seesPlayer = (v: Seen[], id2: number) => v.some(s => s.k === 'player' && s.q.id === id2);
     const set = (a: number, b = this.aiArg1) => { this.aiArg0 = a; this.aiArg1 = b; return true; };
     const standing = g.node(p.node).ref;
+    const mine = g.rules?.aiCardEffect?.(g, p, id);   // 盛世起航 at sea: 紅卡, 黑卡
+    if (mine !== undefined) return mine;
     switch (id) {
       case 1: { // fcn_0041e6fe
         const all = g.living();
@@ -1342,7 +1352,7 @@ export class Cards {
   /** _rich4_find_most_hostile_player: strictly highest hostility above 0, lowest id on ties; -1 when none. */
   mostHostile(p: Player): number {
     let best = -1, v = 0;
-    for (const q of this.g.players) if (q.id !== p.id && q.whoPlays !== 0 && p.hostility[q.id] > v) { v = p.hostility[q.id]; best = q.id; }
+    for (const q of this.g.players) if (q.id !== p.id && q.whoPlays !== 0 && p.hostility[q.id] > v && !this.g.teammates(p, q)) { v = p.hostility[q.id]; best = q.id; }
     return best;
   }
 
@@ -1476,7 +1486,7 @@ export class Cards {
    */
   private *pickDemolish(p: Player): Flow<{ ref: number; slot: number } | null> {
     const g = this.g, spots: PickSpot[] = [], targets: { ref: number; slot: number }[] = [];
-    for (const ref of this.plotRefs(r => this.builtNotMine(p, r) && !this.shieldedRef(p, r))) {
+    for (const ref of this.plotRefs(r => this.builtNotMine(p, r) && !this.sparedRef(p, r))) {
       spots.push({ at: 'plot', id: ref, label: this.plotName(ref) });
       targets.push({ ref, slot: 0 });
     }
@@ -1506,6 +1516,16 @@ export class Cards {
     const o = this.plot(ref)?.owner ?? 0;
     return o > 0 && this.shielded(p, o - 1);
   }
+  /**
+   * A harmful card is not played on `actor`: 守寨 (shielded), or 協同作戰's teammate (Game.teammates; the user
+   * 2026-11-28: 「隊友不整人」) — 均貧、搶奪、停留、冬眠、夢遊、陷害、查稅、烏龜 and the 嫁禍 passed on.
+   */
+  private spared(p: Player, actor: number): boolean { return this.shielded(p, actor) || this.g.teammates(p, actor); }
+  /** …nor on a lot or facility of theirs: 購地、換地、換屋、改建、拍賣、惡魔、怪獸、拆除、查封. */
+  private sparedRef(p: Player, ref: number): boolean {
+    const o = this.plot(ref)?.owner ?? 0;
+    return this.shieldedRef(p, ref) || (o > 0 && this.g.teammates(p, o - 1));
+  }
 
   private opponents(p: Player): Player[] {
     return this.g.players.filter(q => q.id !== p.id && q.whoPlays !== 0);
@@ -1522,8 +1542,11 @@ export class Cards {
    * A player or NPC target (selector type 0x10): picked on the map like the original, among those drawn on the
    * player's screen; the computer's choice is aiArg0.
    */
-  private *pickPlayer(p: Player, human: boolean, title: string, list: number[], harm = true): Flow<number> {
-    list = list.filter(id => !this.indoors(id) && !this.shielded(p, id));
+  private *pickPlayer(p: Player, human: boolean, title: string, list: number[], harm = true, spare = harm): Flow<number> {
+    list = list.filter(id => !this.indoors(id) && !(spare ? this.spared(p, id) : this.shielded(p, id)));
+    // 盛世起航: only who is on the same half of the board (the city's and the sea's squares lie over each other on paper)
+    const zone = this.g.rules?.blastZone?.(this.g, p);
+    if (zone) list = list.filter(id => { const at = this.g.node(id < this.g.npcBase ? this.g.players[id].node : this.npc(id).node); return !!at && zone.node(at); });
     const t = yield* this.pickOne(p, human, title, list);
     // 即時制: someone else hit by it (RtHooks.struck: 簡單 / 中等 count the hits till their next roll)
     if (harm && t >= 0 && t < this.g.npcBase && t !== p.id) this.g.rt?.struck(t);
@@ -1540,9 +1563,11 @@ export class Cards {
   }
 
   /** Human picks a lot / facility among `refs` on its building (selector types 0x02 / 0x04); the computer's choice is aiArg0. */
-  private *pickRef(p: Player, human: boolean, title: string, refs: number[]): Flow<number> {
-    if (!human) return this.plot(this.aiArg0) && !this.shieldedRef(p, this.aiArg0) ? this.aiArg0 : -1;
-    refs = refs.filter(r => !this.shieldedRef(p, r));
+  /** `harm`: a harmful card (協同作戰: not on a teammate's, sparedRef). */
+  private *pickRef(p: Player, human: boolean, title: string, refs: number[], harm = false): Flow<number> {
+    const off = (r: number) => (harm ? this.sparedRef(p, r) : this.shieldedRef(p, r));
+    if (!human) return this.plot(this.aiArg0) && !off(this.aiArg0) ? this.aiArg0 : -1;
+    refs = refs.filter(r => !off(r));
     if (!refs.length) return -1;
     // Picked on the map as in the original: only what is on the player's screen.
     const spots: PickSpot[] = refs.map(ref => ({ at: 'plot', id: ref, label: this.plotName(ref) }));

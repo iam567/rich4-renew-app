@@ -16,6 +16,8 @@ module.exports = {
   files: ['main.cjs', 'preload.cjs', 'lan-relay.cjs', 'package.json', 'node_modules/ws/**'],
   extraResources: [{ from: process.env.RICH4_DIST || join(__dirname, '..', 'dist'), to: 'dist' }],
   asar: true,
+  // 修改器 (the user 2026-12-06, main.cjs SHIPPED): the shipped exe is no Node and takes no debugger of its own
+  electronFuses: { runAsNode: false, enableNodeOptionsEnvironmentVariable: false, enableNodeCliInspectArguments: false },
   compression: 'store',            // the art is WebP / MP3 already: nothing to gain, much time to lose
   electronLanguages: ['zh-TW', 'zh-CN', 'en-US', 'ja'],
   mac: { target: [{ target: 'dir', arch: ['universal'] }], category: 'public.app-category.board-games', icon: 'build/icon.png',

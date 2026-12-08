@@ -67,6 +67,10 @@ export class GoButton {
   private vehicle = 0;
   private stopped = false;
   private slotsHtml = '';
+  /** 盛世起航's 全速前進 switch beside the dice (the sail's top level), and whether it is on. */
+  private fullBtn: HTMLButtonElement;
+  private full = false;
+  private fullOffered = false;
   /** Position as fractions of the map area, kept for the session (the original does not save it either). */
   private pos = { x: 0.97, y: 0.97 };
   /**
@@ -89,7 +93,11 @@ export class GoButton {
     const hit = document.createElement('button');
     hit.className = 'go-hit';
     hit.setAttribute('aria-label', '出發');
-    this.el.append(this.face, this.slots, hit);
+    this.fullBtn = document.createElement('button');
+    this.fullBtn.className = 'go-full';
+    this.fullBtn.innerHTML = '<span>全速</span><span>前進</span>';
+    this.fullBtn.onclick = e => { e.stopPropagation(); audio.ui('click'); this.full = !this.full; this.render(); };
+    this.el.append(this.face, this.slots, hit, this.fullBtn);
     // The finger lifting is the press: iOS drops a tap's click when the page changes under it, and the face
     // swaps its picture every 500 ms while blinking, so a click handler alone often needed a second tap.
     let down = -1;
@@ -110,8 +118,10 @@ export class GoButton {
   }
 
   /** Shows the button for a human's turn; resolves with the dice count when GO is pressed. */
-  show(vehicle: number, dice: number, maxDice: number, stopped: boolean, turtle: boolean): Promise<number> {
+  show(vehicle: number, dice: number, maxDice: number, stopped: boolean, turtle: boolean, fullSpeed = false): Promise<number> {
     this.vehicle = vehicle;
+    this.fullOffered = fullSpeed && !stopped;
+    if (!this.fullOffered) this.full = false;
     this.dice = Math.max(1, Math.min(maxDice, dice));
     this.stopped = stopped;
     this.state = turtle ? 4 : stopped ? 2 : 0;
@@ -131,6 +141,9 @@ export class GoButton {
     clearInterval(this.timer);
     cancelAnimationFrame(this.raf);
   }
+
+  /** The 全速前進 switch is on (盛世起航). */
+  fullOn(): boolean { return this.fullOffered && this.full; }
 
   /** The number of dice currently picked on the button (kept across a card / tool used before rolling). */
   picked(): number { return this.dice; }
@@ -158,6 +171,9 @@ export class GoButton {
     }).join('');
     // Rebuilt only when it changes (not on every blink), so a tap on a dice count is never lost under the finger.
     if (html !== this.slotsHtml) { this.slotsHtml = html; this.slots.innerHTML = html; }
+    this.fullBtn.hidden = !this.fullOffered;
+    this.fullBtn.classList.toggle('on', this.full);
+    this.slots.classList.toggle('full', this.fullOn());
   }
 
   private dragging = false;

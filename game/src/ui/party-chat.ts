@@ -125,11 +125,42 @@ export class PartyBar {
     room.onLobby = () => { this.refresh(); if (this.panel) this.draw(); };
     room.onNet = () => { this.hud.draw(); this.refresh(); };
     room.onMapVote = () => this.drawMapVote();
+    room.onSettleVote = () => { this.drawSettleVote(); this.refresh(); if (this.panel && this.view === 'votes') this.draw(); };
     this.refresh();
     this.timer = window.setInterval(() => this.refresh(), 1000);
     this.drawMapVote();
+    this.drawSettleVote();
   }
   private timer = 0;
+  /** 投票結算 (issue #147): the banner of the vote going on, and the 投票 panel showing the two choices. */
+  private settleBox: HTMLElement | null = null;
+  private settlePick = false;
+
+  /** The 投票結算 going on: who proposed which, the count and the time left, 同意 / 不同意 for a player who has not answered. */
+  private drawSettleVote() {
+    const r = this.room, v = r.settleVote;
+    if (!v || Date.now() > v.until + 3000) { this.settleBox?.remove(); this.settleBox = null; return; }
+    if (!this.settleBox) {
+      const b = document.createElement('div');
+      b.className = 'pc-mapvote pc-settlevote';
+      b.addEventListener('pointerdown', e => e.stopPropagation());
+      b.addEventListener('click', e => {
+        e.stopPropagation();
+        const y = (e.target as HTMLElement).closest<HTMLElement>('[data-yes]');
+        if (!y) return;
+        audio.ui(y.dataset.yes === '1' ? 'yes' : 'no');
+        r.voteSettle(y.dataset.yes === '1');
+        y.parentElement!.innerHTML = '<em>等待其他人…</em>';
+      });
+      this.settleBox = b;
+      this.stage.append(b);
+    }
+    const answered = v.yes.includes(r.myId) || v.no.includes(r.myId);
+    this.settleBox.innerHTML = `<b>${esc(r.nameOf(v.by))} 發起投票結算：${v.opt === 'now' ? '立即結算' : '10 天後結算'}</b>
+      <span>${v.opt === 'now' ? '這一回合結束後' : '再玩 10 天後'}按總資產排名・同意 ${v.yes.length}/${v.need}・超過半數通過・<i class="pc-sv-left">${this.settleLeft(v.until)}</i></span>
+      <div>${answered ? '<em>等待其他人…</em>' : r.canSettleVote() ? '<button class="chip on" data-yes="1">同意</button><button class="chip" data-yes="0">不同意</button>' : '<em>你不在這局中，不能投票</em>'}</div>`;
+  }
+  private settleLeft(until: number) { return `還剩 ${Math.max(0, Math.ceil((until - Date.now()) / 1000))} 秒`; }
   /** The 送禮物 button (spectate.ts PlayerGifts). */
   onGift: () => void = () => {};
   /** The banner of a 換地圖 vote going on, and what closes the sheet picking one. */
@@ -176,7 +207,10 @@ export class PartyBar {
     const dot = q('chat').querySelector('i')!; dot.hidden = !this.unread; dot.textContent = String(Math.min(this.unread, 9));
     const online = r.members.filter(m => !m.away).length;
     q('people').querySelector('em')!.textContent = `${online}/${r.members.length}`;
-    const votes = [...r.votes.values()].filter(v => v.size).length;
+    const votes = [...r.votes.values()].filter(v => v.size).length + (r.settleVote ? 1 : 0);
+    // 投票結算's clock (the banner goes once the time is up and the host has not said)
+    if (r.settleVote && this.settleBox) { const left = this.settleBox.querySelector('.pc-sv-left'); if (left) left.textContent = this.settleLeft(r.settleVote.until); }
+    if (!!r.settleVote !== !!this.settleBox || (r.settleVote && Date.now() > r.settleVote.until + 3000)) this.drawSettleVote();
     const vb = q('votes'); vb.classList.toggle('lit', votes > 0);
     const vd = vb.querySelector('i')!; vd.hidden = !votes; vd.textContent = String(votes);
     const st = this.auto.state(), ab = q('auto');
@@ -233,6 +267,7 @@ export class PartyBar {
   private toggle(v: View) {
     if (this.view === v) { this.close(); return; }
     this.view = v;
+    this.settlePick = false;
     if (v === 'chat') this.unread = 0;
     if (!this.panel) {
       const p = document.createElement('div');
@@ -246,7 +281,7 @@ export class PartyBar {
   }
 
   private watchSig = '';
-  private close() { this.panel?.remove(); this.panel = null; this.view = null; this.refresh(); }
+  private close() { this.panel?.remove(); this.panel = null; this.view = null; this.settlePick = false; this.refresh(); }
 
   private draw() {
     const p = this.panel!, r = this.room, v = this.view!;
@@ -284,13 +319,23 @@ export class PartyBar {
       }).join('')}</div><p class="pc-note">請出某人（房主也可以）需要另外兩位玩家同意；總資產最多的玩家不能被請出。被請出的人由電腦接手繼續玩（土地不拍賣），房主走了由下一位接任</p>
       <div class="pc-watch"><button class="chip${r.allowWatch ? ' on' : ''}" data-ws="watch">圍觀：${r.allowWatch ? '開放' : '關閉'}</button><button class="chip${r.allowTake ? ' on' : ''}" data-ws="take">接手：${r.allowTake ? '允許' : '不允許'}</button></div>
       ${r.watcherList.length ? `<div class="pc-watchers">${r.watcherList.map(w => `<div><b>${flagHtml(w)}${esc(w.name)}<small>觀眾</small></b><button class="chip" data-out="${esc(w.id)}">請離開</button></div>`).join('')}</div>` : ''}`;
+    } else if (this.settlePick) {
+      // 投票結算 (issue #147): end now or in 10 days, by 總資產
+      const wait = Math.ceil((r.settleAgainAt - Date.now()) / 1000);
+      const busy = !!r.settleVote || !!r.settleDue || wait > 0;
+      const why = r.settleDue ? '已經通過投票結算，等待結算' : r.settleVote ? '現在已有進行中的投票結算' : wait > 0 ? `剛才的投票沒有通過，${Math.floor(wait / 60)}:${String(wait % 60).padStart(2, '0')} 後可以再發起` : '';
+      p.innerHTML = `${head('投票結算')}<p class="pc-note">按總資產排名，總資產最多的玩家獲勝。超過半數玩家同意才通過（60 秒內）</p>
+        <div class="pc-settle"><button class="chip" data-settle="now"${busy || !r.settleOk('now') ? ' disabled' : ''}><b>立即結算</b><small>這一回合結束後就結算</small></button>
+        <button class="chip" data-settle="days"${busy || !r.settleOk('days') ? ' disabled' : ''}><b>10 天後結算</b><small>${r.settleOk('days') || !r.settleOk('now') ? '再玩 10 天，到時按總資產結算' : '已經定好 10 天後結算'}</small></button></div>
+        ${why ? `<p class="pc-note">${why}</p>` : ''}<div class="pc-watch"><button class="chip" data-a="back">返回</button></div>`;
+      if (wait > 0) setTimeout(() => { if (this.view === 'votes' && this.settlePick) this.draw(); }, 1000);
     } else {
       const list = [...r.votes.entries()].filter(([, s]) => s.size);
       p.innerHTML = `${head('投票')}${list.length ? `<div class="pc-votes">${list.map(([target, s]) => {
         const voted = s.has(r.myId), mine = target === r.myId;
         return `<div class="pc-vote"><b>請出 ${esc(r.nameOf(target))}</b><span>${s.size}/2 票・${[...s].map(id => esc(r.nameOf(id))).join('、')}</span>
           ${mine ? '<em>大家在投你</em>' : r.protectedId(target) ? '<em>首富・不能請出</em>' : `<button class="chip${voted ? ' on' : ''}" data-kick="${target}"${voted ? ' disabled' : ''}>${voted ? '已投票' : '我也同意'}</button>`}</div>`;
-      }).join('')}</div>` : '<p class="pc-note">現在沒有進行中的投票</p>'}<p class="pc-note">要發起請出，請到「玩家」按「請出」</p><div class="pc-watch"><button class="chip" data-a="mappick">提議換地圖</button></div>`;
+      }).join('')}</div>` : '<p class="pc-note">現在沒有進行中的投票</p>'}<p class="pc-note">要發起請出，請到「玩家」按「請出」</p><div class="pc-watch"><button class="chip" data-a="mappick">提議換地圖</button>${r.settleOk('now') && r.canSettleVote() ? '<button class="chip" data-a="settle">投票結算</button>' : ''}</div>`;
       void others;
     }
     p.onclick = e => {
@@ -300,6 +345,16 @@ export class PartyBar {
       if (t.closest('[data-a=close]')) { audio.ui('no'); this.close(); return; }
       const who = t.closest<HTMLElement>('[data-who]')?.dataset.who;
       if (who) { const m = r.members.find(x => x.id === who); if (m) { audio.ui('click'); showContact(this.stage, m, this.face(m.character)); } return; }
+      if (t.closest('[data-a=settle]')) { audio.ui('click'); this.settlePick = true; this.draw(); return; }
+      if (t.closest('[data-a=back]')) { audio.ui('click'); this.settlePick = false; this.draw(); return; }
+      const st = t.closest<HTMLButtonElement>('[data-settle]');
+      if (st) {
+        if (st.disabled) return;
+        audio.ui('click');
+        r.proposeSettle(st.dataset.settle === 'days' ? 'days' : 'now');
+        this.settlePick = false; this.close();
+        return;
+      }
       if (t.closest('[data-a=mappick]')) {
         audio.ui('click'); this.close();
         this.closeSheet = openMapSheet(document.body, this.maps, Number(r.map), (map, keep) => r.proposeMap(map, keep));
@@ -323,5 +378,5 @@ export class PartyBar {
   /** The 延遲 panel is shown (the heads' ping tags go with it). */
   get netShown(): boolean { return this.hud.shown; }
 
-  destroy() { this.closeSheet(); clearInterval(this.timer); this.el.remove(); this.pops.remove(); this.panel?.remove(); this.voteBox?.remove(); this.hud.destroy(); }
+  destroy() { this.closeSheet(); clearInterval(this.timer); this.el.remove(); this.pops.remove(); this.panel?.remove(); this.voteBox?.remove(); this.settleBox?.remove(); this.hud.destroy(); }
 }

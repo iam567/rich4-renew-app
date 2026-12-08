@@ -5,7 +5,7 @@
  */
 import { companyOf, facilityOf, landOf, nodeById, type Board, type BoardNode, type Company, type Facility, type Land } from './board';
 import { CHARACTERS, playerName } from './characters';
-import { addDays, addMonths, daysBetween, day as dayOf, lunarNewYearEve, month as monthOf, nextDay, weekday, type PackedDate } from './date';
+import { addDays, addMonths, daysBetween, day as dayOf, lunarEve, lunarNewYearEve, month as monthOf, nextDay, weekday, type PackedDate } from './date';
 import { ask, type Flow } from './flow';
 import type { RtHooks } from './realtime';
 import { Rng, daySeed } from './rng';
@@ -27,10 +27,17 @@ import { ledgerOf, observed, type Ledger } from './stats';
 import { ruleOn } from './compat';
 import {
   DAY_LIMITS, FUNDS, LAND_LIMIT_MONTHS, VICTORY_MULTIPLES,
-  type GameSettings, type Option, type Player, type TurnAnswer,
+  type CoopSide, type FacilityOff, type GameSettings, type Option, type Player, type TurnAnswer, type SettleAnswer, type SettleOpt,
 } from './types';
 
 export type { Flow } from './flow';
+
+/** 大富翁城 (core/casino-rules.ts FINALE_MAP; not imported: it imports this module): no 協同作戰 there. */
+const COOP_NO_MAP = 105;
+/** 盛世起航 (core/shengshi-city.ts NANJING_MAP): none at sea either (every ship races home for itself). */
+const COOP_NO_SEA = 112;
+/** 協同作戰's 資金贈予: a computer gives when it keeps at least this much (× the 物價指數) and a tenth of its money. */
+const RESCUE_KEEP = 5000;
 
 /**
  * 大富豪模式 (docs/rules/17): a Game is one city of a World. The world shares one players array between its cities and
@@ -113,6 +120,9 @@ export interface WorldLink { index: number; hooks: WorldHooks; players: Player[]
  * A map's own rules in place of some of the original's (大富翁城, docs/rules/19, core/casino-rules.ts): its finale
  * city in 大富豪模式 (the world link) or the map played in a normal game. Every other map has none.
  */
+/** What blew a player up (Game.sendTo; MapRules.sendTo). */
+export type BlastBy = 'mine' | 'bomb' | 'missile' | 'nuke';
+
 export interface MapRules {
   /** The five facility types' names here (長安's 博戲坊 … 集賢院); the original's when missing. */
   readonly facilityNames?: string[];
@@ -132,6 +142,8 @@ export interface MapRules {
   rebuildFacility?(g: Game, p: Player, f: Facility, human: boolean): Flow<number>;
   /** News / fate entries that do not happen here (skipped like a failed precondition); cards not on sale here. */
   finaleDeny?(kind: 'news' | 'fate' | 'cards', id: number): boolean;
+  /** Cards a news or fate event never hands out here (盛世起航 · 南京城: 均富卡, 均貧卡 — the user 2026-12-04). */
+  readonly noGiftCards?: readonly number[];
   /** After the day's settlement of a normal game (the world calls its own). */
   daily?(g: Game): void;
   /** The bank counter is closed (no loans: 大富翁城's finale plays in chips); the ATM stays open. */
@@ -141,6 +153,27 @@ export interface MapRules {
    * pays a deposit pays the cash, and below one chip a player is out.
    */
   readonly chipsOnly?: boolean;
+  /** 大富翁城 重做 (docs/rules/19 §15): chips, but the deposits stay (the locked reserve and the public pool). */
+  readonly keepDeposit?: boolean;
+  /** No 黑市 at all here — no trading, no monthly restock or its notices (大富翁城, the user 2026-11-26). */
+  readonly noBlackMarket?: boolean;
+  /** The 15th's 「上市公司分紅」 table is not shown (盛世起航 with every ship at sea: nobody trades shares out there); what is due is still paid. */
+  readonly quietDividends?: boolean;
+  /** No 物價指數 here: it stays 1 (盛世起航 at sea, the user 2026-12-08: 「整個地圖 沒有物價指數，把物價指數去掉」) and is not shown. */
+  readonly noPriceIndex?: boolean;
+  /** A bankrupt player's halls stay built and ownerless — whoever lands there may buy one — nothing auctioned (大富翁城, the user 2026-11-26). */
+  readonly bankruptClears?: boolean;
+  /**
+   * A player short of `need` for a payment, the cash and the deposit already gone: what the map itself does about it
+   * before bankruptcy (盛世起航 at sea: with cargo aboard the ship owes it — its cash below zero — until the next port,
+   * where the cargo is sold), the part of `need` it covers — undefined: not this map's business here, the game's
+   * usual ways apply.
+   */
+  raise?(g: Game, p: Player, need: number): Flow<number | undefined>;
+  /** This player's cash may stay below zero for now (盛世起航 at sea: in debt until the next port): no bankruptcy yet. */
+  inDebt?(g: Game, p: Player): boolean;
+  /** Just before a player goes bankrupt (大富翁城: the deposit left is shared out to the others, docs/rules/19 §15). */
+  beforeBankrupt?(g: Game, p: Player): void;
   /** A plot's worth in the total assets here (大富翁城's halls: plot + build + token upgrades). */
   facilityWorth?(f: Facility): number;
   /** Gods and objects that may appear here (大富翁城: no 天使 / 小惡魔 / 土地公 / 死神). */
@@ -167,6 +200,48 @@ export interface MapRules {
   /** The computer's remote dice here (the die value, null none); undefined: the original's judgement. */
   aiRemoteDice?(g: Game, p: Player, nodes: number[]): number | null | undefined;
 
+  // ---- 盛世起航 (core/shengshi-voyage.ts): in 南京城 a computer saves for its ship, whatever its level (the user 2026-12-06).
+  /** A computer's ATM visit — or, `counter`, its stop at the bank's counter (loans) — handled here (true). */
+  aiAtm?(g: Game, p: Player, counter?: boolean): boolean;
+  /** The map's own bank for this player, stopped on or passed by (盛世起航 at sea: its 錢莊, core/shengshi.ts). True: done, the usual machine is not shown. */
+  bankVisit?(g: Game, p: Player): Flow<boolean>;
+  /** The only cards and tools this player's shops sell — and its computers buy (盛世起航 at sea: what works at sea). Undefined: all as ever. */
+  shopOnly?(g: Game, p: Player): { cards: readonly number[]; tools: readonly number[]; /** a tool's own price there (else the original's) */ prices?: Readonly<Record<number, number>> } | undefined;
+  /**
+   * 盛世起航: a blast (a missile …) set off by p stays on p's half of the board — `node` says which squares are in it,
+   * `plots` whether lots and facilities can be hit (none at sea). Also where p may put a mine, a time bomb, a missile.
+   */
+  blastZone?(g: Game, p: Player): { node(n: BoardNode): boolean; plots: boolean; /** the squares p may aim at or lay on (at sea: not under the clouds); `node` when absent */ aim?(n: BoardNode): boolean; /** a 傳送機 may set player q down here (at sea: an open sea, not the last lane home) */ berth?(n: BoardNode, q: Player): boolean } | undefined;
+  /**
+   * The map's own effect of one of the original's cards (盛世起航 at sea: 紅卡 / 黑卡 move the ports' prices, there is no
+   * stock market there): undefined — the original's. `aiCardEffect`: whether a computer plays it now (undefined: the
+   * original's judgement). `cardText`: what the card screen says it does there.
+   */
+  cardEffect?(g: Game, p: Player, id: number, human: boolean): Flow<boolean> | undefined;
+  aiCardEffect?(g: Game, p: Player, id: number): boolean | undefined;
+  cardText?(g: Game, p: Player, id: number): string | undefined;
+  /** More lines about a player for the map's info box, under the name (盛世起航 at sea: the ship — money, 聲望, the hold, its levels). */
+  playerNote?(g: Game, p: Player): string[];
+  /** What a square is, for the map's info box: its name, then what it does (盛世起航 at sea: every pad of the chart). Undefined: the map's usual words. */
+  squareNote?(g: Game, n: BoardNode): string[] | undefined;
+  /** A player was turned round (轉向卡): the map's own course follows (盛世起航 at sea: the ship sails back). */
+  turned?(g: Game, q: Player): void;
+  /** Before a player moves off, however the steps are found (the dice, a 遙控骰子, a 烏龜卡): 盛世起航 at sea asks the course at a station. */
+  course?(g: Game, p: Player): Flow;
+  /**
+   * The map's own way of a player being sent to the hospital / the prison (盛世起航 at sea: nobody is carried off a
+   * ship — a mine, a time bomb, a missile (`by`) cost cargo instead). True: done, nobody is sent.
+   */
+  sendTo?(g: Game, p: Player, place: 'hospital' | 'prison', days: number, by?: BlastBy): Flow<boolean>;
+  /** A computer's share trading of this turn handled here (true). */
+  aiShares?(g: Game, p: Player): Flow<boolean>;
+  /** A computer's answer to buying or building for `cost` (undefined: its own judgement). */
+  aiSpend?(g: Game, p: Player, cost: number, kind: 'buy' | 'build'): boolean | undefined;
+  /** No day limit and no money target here, whatever the game was set to (the voyage ends when a ship is home). */
+  readonly endless?: boolean;
+  /** No 挑戰模式 here whatever the game's settings ask (盛世起航, the user 2026-12-07: 「挑戰模式也關閉」). */
+  readonly noTasks?: boolean;
+
   // ---- 歌舞伎町 (docs/rules/21, core/kabukicho.ts): every hook below is absent on every other map.
   /** Before the dice: true when the player sits this turn out (a shop owner's 「處理事務中」). */
   turnHold?(g: Game, p: Player): Flow<boolean>;
@@ -179,6 +254,20 @@ export interface MapRules {
   fate?(g: Game, p: Player): Flow<boolean>;
   /** The dice of this turn (the exclusive dice tools); undefined: the original's roll. */
   rollDice?(g: Game, p: Player): Flow<number[] | undefined>;
+  /**
+   * 盛世起航 · 航海圖 (core/shengshi.ts): player p's next square from `at` (came from `from`), any square, before the
+   * original's rule — the ship follows the lane to the port it chose and turns back at a closed gate. undefined: the original's.
+   */
+  steer?(g: Game, p: number, at: number, from: number): number | undefined;
+  /** What else a player owns here, in the total assets (盛世起航: the goods aboard at what they cost, the supplies). */
+  extraWorth?(p: Player): number;
+  /** 盛世起航: whether the human's turn offers the sail's 全速前進 switch, and what the answer said (`full`). */
+  fullSpeedOffered?(g: Game, p: Player): boolean;
+  turnAnswered?(g: Game, p: Player, a: TurnAnswer | undefined): void;
+  /** 盛世起航's chart: the 目的港 set at the turn menu ('' : off). */
+  turnNav?(g: Game, p: Player, to: string): Flow;
+  /** 盛世起航 · 航海圖: the square a player first lands on (all ships leave 南京); undefined: a random one as ever. */
+  startNode?(g: Game, p: Player): number | undefined;
   /** Player p's next node out of fork `at` (after the original's draw gave `next`): a possessed computer avoids the prison. */
   walkNext?(g: Game, p: number, at: number, from: number, next: number): number;
   /** The map's own tools (ids above the original's): definitions, use, the computer's use before the original's. */
@@ -212,6 +301,12 @@ export interface MapRules {
   tollFactor?(g: Game, land: Land): number;
   /** Someone was moved by a 傳送機 (no landing; the map may still react, the prison square). */
   teleported?(g: Game, q: Player): Flow;
+  /** A player set down elsewhere by a 傳送機, their own or another's (盛世起航 at sea: the ship's course is gone). */
+  moved?(g: Game, q: Player): void;
+  /** 盛世起航 at sea: the roaming ships a 傳送機 of p's may pick up (the square each is on), where one may be set down, and the move. */
+  drifters?(g: Game, p: Player): { id: number; node: number; label: string }[];
+  drifterBerth?(g: Game, id: number, node: number): boolean;
+  drifterMove?(g: Game, id: number, node: number): void;
   /**
    * 黑幫 works like a god (docs/rules/21 §4.1): `possessed` counts it as one (the magic house's 「有神附身者」), 送神符
    * sends it away (`sendAway`), 請神符 can call it (`invite`, with the computer's choice `aiInvite` / `aiSendAway`).
@@ -227,6 +322,11 @@ export interface MapRules {
   companyFeeOff?(g: Game, c: Company): boolean;
   /** A lot (ref: 2000 + land, 4000 + facility) carrying the map's flag on the board now (清明上河's 梁山旗). */
   lotFlag?(ref: number): boolean;
+  /**
+   * Whether a rival's built plot is the map's own to handle (landOnFacility): false leaves it the original's hotel, shop or
+   * petrol station for the computers' sums (SmartAi.facilityFee). Not given: every plot is the map's own.
+   */
+  ownPlot?(f: Facility): boolean;
   /** A computer's facility type on an empty large plot here (清明上河's 漕運處); undefined: as on any map. */
   aiFacilityType?(g: Game, p: Player, f: Facility): number | undefined;
   // ---- 清明上河's 梁山令 (docs/rules/35, core/qingming-ling.ts): absent on every other map.
@@ -236,6 +336,20 @@ export interface MapRules {
   tollPayee?(g: Game, land: Land): number | undefined;
   /** No card another player plays works on q now (宋萬's 守寨): the cards leave q and q's plots out of their targets. */
   cardShield?(g: Game, q: Player): boolean;
+  /**
+   * 盛世起航 (core/shengshi-voyage.ts): player p is on the other half of the game now (at sea while a city player acts,
+   * or the other way round) — off the road for whoever acts, and not among the "everyone" of news, fate and cards.
+   */
+  elsewhere?(g: Game, p: Player): boolean;
+  /**
+   * 盛世起航: player p has left the map's markets for good (at sea) — no stocks, no 黑市, and a computer plays no card
+   * or tool of the original's before its dice.
+   */
+  marketsOff?(g: Game, p: Player): boolean;
+  /** A computer at a company's building: how many shares it subscribes, at most `max` (it may move deposit into cash for them); undefined: the usual reckoning. */
+  aiSubscribe?(g: Game, p: Player, c: Company, max: number, unit: number): number | undefined;
+  /** Squares nothing is ever dropped on at random (players, gods, chests …): 盛世起航 keeps them all in 南京城. */
+  dropZone?(n: BoardNode): boolean;
   /** The map's own state in a saved game. */
   saveState?(): unknown;
   loadState?(s: unknown): void;
@@ -244,6 +358,8 @@ export interface MapRules {
 export const MAP_RULES: Record<number, (g: Game) => MapRules> = {};
 /** Rules by name, for official maps in the editor's format (GameSettings.ruleSet): 'changan' (core/changan.ts). */
 export const RULE_SETS: Record<string, (g: Game) => MapRules> = {};
+/** 自建地圖's own large-plot buildings (GameSettings.plots): core/plots.ts puts its rules here (the import runs one way). */
+export const PLOT_RULES: { make?: (g: Game, kinds: number[]) => MapRules } = {};
 
 /**
  * Data of the `month-report` fx (fcn_00439bfa, docs/rules/09 §7.12): one row per living player in id order with
@@ -316,6 +432,14 @@ export const FACILITY_MAX_LEVEL = [1, 5, 5, 1, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5];
 export const SPEED = [8, 12, 16, 8];
 /** 派對模式's 乞丐 (Game.beggarRule, the user 2026-11-08): what a beggar asks of each player met, and the cash to come back. */
 export const BEG = 2000, REVIVE = 50000;
+/** 派對模式's 投票結算 「10 天後」 (issue #147): how many game days on the game ends. */
+export const SETTLE_DAYS = 10;
+/** The 'orders' answer's 投票結算 (a plain list of orders: none). */
+export function settleOf(a: unknown): SettleAnswer | null {
+  if (!a || typeof a !== 'object' || Array.isArray(a)) return null;
+  const o = a as Partial<SettleAnswer>;
+  return (o.settle === 'now' || o.settle === 'days') && Array.isArray(o.orders) ? o as SettleAnswer : null;
+}
 /** What a beggar gets on someone's land instead of paying: 100 on an empty lot up to 1,000 at level 5, at random. */
 export const ALMS = [100, 1000];
 
@@ -407,7 +531,10 @@ export class Game {
    * points (06 §7.1). The player's preference, set by the screen; not part of a save.
    */
   animation = true;
-  over: { winner: number; code: number } | null = null;
+  /** `side`: 協同作戰 (coop) — the side that won. */
+  over: { winner: number; code: number; side?: CoopSide } | null = null;
+  /** 派對模式's 投票結算 「10 天後」 (issue #147): the day (daysElapsed) the game ends on; 0 none. Saved. */
+  settleDay = 0;
   readonly daysLimit: number;
   readonly victoryTarget: number;
 
@@ -462,7 +589,9 @@ export class Game {
     this.blackMarket.init();
     this.forks.init();
     // 大富翁城 (docs/rules/19): its finale city gets the world link's rules, a normal game on it the map's own.
-    this.rules = link ? (link.hooks as unknown as MapRules) : MAP_RULES[settings.mapId]?.(this) ?? (settings.ruleSet ? RULE_SETS[settings.ruleSet]?.(this) : undefined);
+    this.rules = link ? (link.hooks as unknown as MapRules) : MAP_RULES[settings.mapId]?.(this) ?? (settings.ruleSet ? RULE_SETS[settings.ruleSet]?.(this) : undefined)
+      ?? (settings.plots?.length && ruleOn(settings.level, 'plot-kinds') ? PLOT_RULES.make?.(this, settings.plots) : undefined);
+    this.objects.rezone();   // (盛世起航: the gods and the gift box drawn above belong on 南京城's squares, not the sea's)
     this.foldChips();
     if (!link) {
       this.challengeTracker = new Challenge(this, settings.challenge ? undefined : taskPool(settings.mapId));
@@ -470,7 +599,7 @@ export class Game {
       // 每月任務 (core/monthly.ts, docs/rules/27): on unless the new game turned it off.
       if (settings.challenge && settings.challengeMonthly !== false) this.challengeTracker.startMonthly();
       // A normal game's 挑戰模式 (docs/rules/30): 搶先 task cards and 獎勵卡; the smarter computers go for the cards too.
-      else if (!settings.challenge && settings.monthTasks && !this.rules?.chipsOnly) { // 大富翁城: none (the user 2026-11-03)
+      else if (!settings.challenge && settings.monthTasks && !this.rules?.chipsOnly && !this.rules?.noTasks) { // 大富翁城: none (the user 2026-11-03)
         this.challengeTracker.startMonthly(settings.monthTasks);
         this.challengeAi = new ChallengeAi(this, this.challengeTracker, []);
       }
@@ -487,6 +616,8 @@ export class Game {
    */
   get mapSlot(): number { return this.settings.mapId >= 8 && this.settings.mapId < 1000 ? this.board.mapId : this.settings.mapId; }
   name(p: number): string { return playerName(this.players[p]); }
+  /** No 黑市 on this map (a 自建地圖's rule, 自訂規則's 設施, or the map's own: 大富翁城). */
+  get noMarket(): boolean { return !!(this.facOff('noBlackMarket') || this.rules?.noBlackMarket); }
   isHuman(p: Player): boolean { return p.whoPlays === 1 && !p.autopilot; }
   /**
    * Test hook only (never set by the game): the computer's level by seat, in place of the settings'. The simulation
@@ -514,14 +645,56 @@ export class Game {
     if (this.testLevels) return this.testLevels[p.id] ?? 0;
     if (this.world) { const l = this.settings.aiLevel ?? 0; return p.human && l > 2 ? 2 : l; }
     if (this.settings.challenge) return 2;
-    if (this.settings.party) { const l = this.settings.aiLevel ?? 2; return p.human && l > 2 ? 2 : l; }
+    if (this.settings.party) {
+      const l = this.settings.aiLevel ?? 2;
+      // 協同作戰 (coop): the computers' side plays at least 困難 — ganging up on the humans (SmartAi.rival)
+      return p.human && l > 2 ? 2 : this.coop && !this.side(p) && l < 2 ? 2 : l;
+    }
     return this.settings.aiLevel ?? 0;
+  }
+
+  /**
+   * 派對模式's 協同作戰 (GameSettings.coop; the user 2026-11-28: 「玩家聯盟對電腦聯盟」, docs/rules/22 §11): every human
+   * one side, every computer the other. Between teammates: no toll or fee (ownerCollects, collect), no harmful card or
+   * tool (cards.ts spared, tools.ts), a rescue before bankruptcy (rescue); a side wins when the other is all bankrupt
+   * (lastStanding), at the day limit / money target / 投票結算 the richer side (sideTotal, finishSide). Turn-based party
+   * games only: not 即時制, 大富豪模式, 大富翁城 (map 105), 挑戰模式; off in a room with a phone without it (compat 'coop').
+   */
+  get coop(): boolean {
+    const s = this.settings;
+    return this.coopOn ??= !!s.coop && !!s.party && !s.realtime && !this.world && !s.challenge && s.mapId !== COOP_NO_MAP && s.mapId !== COOP_NO_SEA && ruleOn(s.level, 'coop');
+  }
+  private coopOn?: boolean;
+  /** 協同作戰's side of a seat: true the humans' (as the game started: a human on 托管 stays one). */
+  side(p: Player | number): boolean {
+    const id = typeof p === 'number' ? p : p.id;
+    return !!this.settings.players[id]?.human;
+  }
+  /** 協同作戰: two different players of one side. Always false in any other game. */
+  teammates(a: Player | number, b: Player | number): boolean {
+    const x = typeof a === 'number' ? a : a.id, y = typeof b === 'number' ? b : b.id;
+    return x !== y && this.isPlayerId(x) && this.isPlayerId(y) && this.coop && this.side(x) === this.side(y);
+  }
+  /** 協同作戰: a side's 總資產 together (who is out of the game counts nothing). */
+  sideTotal(humans: boolean): number {
+    return this.players.reduce((t, q) => t + (this.side(q) === humans && !this.isOut(q) ? this.wealth(q) : 0), 0);
   }
   /**
    * 地獄's own rules (the user 2026-11-16; compat 'hell-rules'): the game's 電腦難度 is 地獄 (a party room's 電腦地獄
    * too) — the pools by the number of players, no lab tool sold, chests of 100–500, shares day by day, the computers
    * harder at the humans. Not 大富豪模式 (its own world), not 挑戰模式.
    */
+  /** A facility switched off: by the map (自建地圖's rules) or by 自訂規則's 設施 (GameSettings.ban.fac). */
+  facOff(k: FacilityOff): boolean {
+    return !!this.settings.mapRules?.[k] || (!!this.settings.ban?.fac?.includes(k) && ruleOn(this.settings.level, 'custom-ban'));
+  }
+
+  /** 自訂規則 (GameSettings.ban): `id` of `kind` never appears in this game. */
+  banned(kind: 'cards' | 'tools' | 'objs' | 'stocks', id: number): boolean {
+    const list = this.settings.ban?.[kind];
+    return !!list?.length && list.includes(id) && ruleOn(this.settings.level, 'custom-ban');
+  }
+
   hellRules(): boolean {
     if (this.world || this.settings.challenge || this.settings.trial) return false;
     return (this.settings.aiLevel ?? (this.settings.party ? 2 : 0)) === 3 && ruleOn(this.settings.level, 'hell-rules');
@@ -531,7 +704,9 @@ export class Game {
   /** 困難: also the smarter cards, tools, shop and passive cards (core/smart-ai.ts). */
   smartTactics(p: Player): boolean { return this.aiLevel(p) >= 2; }
   /** Not on the road: hotel, vanished, prison or hospital (+50..+53). */
-  offRoad(p: Player): boolean { return p.hotel !== 0 || p.vanish !== 0 || p.prison !== 0 || p.hospital !== 0 || !!p.trip; }
+  offRoad(p: Player): boolean { return this.offRoadSelf(p) || !!this.rules?.elsewhere?.(this, p); }
+  /** Off the road by their own state alone (in a place, vanished, abroad) — what a screen showing one half of 盛世起航 draws by. */
+  offRoadSelf(p: Player): boolean { return p.hotel !== 0 || p.vanish !== 0 || p.prison !== 0 || p.hospital !== 0 || !!p.trip; }
   living(): Player[] { return this.players.filter(p => p.whoPlays !== 0); }
 
   /**
@@ -541,7 +716,8 @@ export class Game {
    * as usual; on someone's land a little from its owner instead (ALMS by the level); cards and points kept for later;
    * back in the game with REVIVE cash. Only there: not alone, not 即時制, 大富豪 or 挑戰模式.
    */
-  beggarRule(p: Player): boolean { return !!this.settings.party && !this.settings.noBeggar && p.human && !this.rt && !this.world && !this.challenge; }
+  // (大富翁城: no beggars — a bankrupt player is simply out, the user 2026-11-27 「破產了，人就直接從這個遊戲裡面消失了」)
+  beggarRule(p: Player): boolean { return !!this.settings.party && !this.settings.noBeggar && p.human && !this.rt && !this.world && !this.challenge && !this.rules?.bankruptClears; }
   /** A walking beggar (派對模式, beggarRule): bankrupt, still taking turns. */
   isBeggar(p: Player): boolean { return p.bankrupt && p.whoPlays !== 0; }
   /** Out of the game for good (bankrupt and not a walking beggar). */
@@ -554,7 +730,7 @@ export class Game {
   get dollId(): number { return this.npcBase + 4; }
   isPlayerId(id: number): boolean { return id >= 0 && id < this.players.length; }
   /** In this city (大富豪模式: on its map, its hospital or prison); always true in a normal game. */
-  here(p: Player): boolean { return !this.world || p.map === this.world.index; }
+  here(p: Player): boolean { return this.world ? p.map === this.world.index : !this.rules?.elsewhere?.(this, p); }
   /**
    * The living players this city's rules touch when they say "everyone" (news, fate, cards, magic, NPCs): in a
    * normal game all living players, in 大富豪模式 those in this city (docs/rules/17 §4).
@@ -574,7 +750,7 @@ export class Game {
     const owner = p.id + 1;
     for (const l of this.board.lands) if (l.owner === owner) w += l.price + (l.chain ? l.perLevel : l.level * l.perLevel);
     for (const f of this.board.facilities) if (f.owner === owner) w += this.rules?.facilityWorth?.(f) ?? f.price + f.level * f.fees[0];
-    return w;
+    return w + (this.rules?.extraWorth?.(p) ?? 0);
   }
 
   /** Players standing on a node, lowest id first; bankrupt players stay as beggars. */
@@ -606,6 +782,8 @@ export class Game {
    * the original rule. Same rand() count as the original.
    */
   walkNext(p: number, at: number, from: number): number {
+    const steered = this.rules?.steer?.(this, p, at, from);   // 盛世起航 · 航海圖 (no rand() drawn there)
+    if (steered) return steered;
     if (!this.forks.isFork(at)) return this.nextNode(at, from);
     const rules = this.rules;
     // 歌舞伎町 (docs/rules/21 §4.1): a computer holding 黑幫 may take another way; that way is the one noted.
@@ -618,6 +796,8 @@ export class Game {
    * (Forks.walk, one per predicted route): a fork met again on the same route goes the way it then will (14 §2).
    */
   peekNext(p: number, at: number, from: number, walk?: ForkWalk): number {
+    const steered = this.rules?.steer?.(this, p, at, from);
+    if (steered) return steered;
     if (!this.forks.isFork(at)) return this.nextNode(at, from);
     this.rng.rand();
     return walk ? walk.next(at, from) : this.forks.follow(p, at, from);
@@ -627,6 +807,7 @@ export class Game {
   randomFreeNode(near?: BoardNode, what?: number): BoardNode {
     const taken = new Set([...this.players.filter(q => q.placed).map(q => q.node), ...this.objects.slots.filter(o => o.node).map(o => o.node)]);
     let free = this.board.nodes.filter(n => !n.noDrop && !taken.has(n.id) && n.adjacent.some(Boolean));
+    if (this.rules?.dropZone) free = free.filter(n => this.rules!.dropZone!(n));   // 盛世起航: only in 南京城
     // (a map that keeps some drops to a part of it: 清明上河; every other map draws from the same list as before)
     if (what !== undefined && this.rules?.dropAllowed) { const ok = free.filter(n => this.rules!.dropAllowed!(n, what)); if (ok.length) free = ok; }
     // A small map can have no node 300 px away (大富翁城, docs/rules/19): after many misses the last draw is taken
@@ -668,11 +849,16 @@ export class Game {
       c.fundA -= amount; c.fundB -= amount;
     } else if (from >= 0) {
       const p = this.players[from];
-      const first = flags & 4 ? 'bank' : 'cash', second = flags & 4 ? 'cash' : 'bank';
+      // 大富翁城 重做 (the user 2026-11-26: 「存款是不能動的」「輸了…直接破產」): the cash only — the deposit is never touched,
+      // nothing is sold; what the cash does not cover makes the payer bankrupt (the deposit then goes to the others)
+      const lock = !!this.rules?.keepDeposit;
+      const first = flags & 4 && !lock ? 'bank' : 'cash', second = flags & 4 && !lock ? 'cash' : 'bank';
       let need = amount;
       const a = Math.max(0, Math.min(p[first], need)); p[first] -= a; need -= a;
-      const b = Math.max(0, Math.min(p[second], need)); p[second] -= b; need -= b;
-      if (need > 0) need -= yield* this.cover(p, need);
+      const b = lock ? 0 : Math.max(0, Math.min(p[second], need)); p[second] -= b; need -= b;
+      if (need > 0 && !lock) need -= yield* this.cover(p, need);
+      // 協同作戰: a teammate may give what is still owed (into the cash), which pays it
+      if (need > 0 && (yield* this.rescue(p, need))) { const c = Math.min(p.cash, need); p.cash -= c; need -= c; }
       // 挑戰模式 (docs/rules/26 §2): nobody goes bankrupt; what the money does not cover is debt to the bank (negative
       // cash). The receiver gets only what was there (debt creates no money: unbounded fortunes and endless auctions).
       if (need > 0 && this.challenge) {
@@ -685,7 +871,7 @@ export class Game {
       }
       if (need > 0) {
         amount -= need;
-        p.cash = 0; p.bank = 0;
+        p.cash = 0; if (!lock) p.bank = 0;
         yield { t: 'pay', from, to, amount, reason, ...(quiet ? { quiet } : {}) };
         yield* this.bankrupt(p);
         this.credit(to, amount, flags);
@@ -716,10 +902,45 @@ export class Game {
 
   /** Forced debit fcn_00433bd8 (docs/rules/02 §8.4): bank first, then cash; bankrupt when both run out. */
   *forcedDebit(p: Player, amount: number): Flow {
+    if (this.rules?.keepDeposit) {   // (大富翁城: the cash only, the deposit never touched — then bankrupt)
+      p.cash -= amount;
+      if (p.cash < 0) { p.cash = 0; yield* this.bankrupt(p); }
+      return;
+    }
     p.bank -= amount;
     if (p.bank < 0) { p.cash += p.bank; p.bank = 0; }
-    if (p.cash < 0) p.cash += yield* this.cover(p, -p.cash);
-    if (p.cash < 0 && !this.challenge) { p.cash = 0; yield* this.bankrupt(p); }
+    // (the sum first, then the cash: what a sale leaves over goes into the cash while `cover` runs — 盛世起航's cargo)
+    if (p.cash < 0) { const got = yield* this.cover(p, -p.cash); p.cash += got; }
+    if (p.cash < 0) yield* this.rescue(p, -p.cash); // 協同作戰: a teammate's gift into the cash
+    if (p.cash < 0 && !this.challenge && !this.rules?.inDebt?.(this, p)) { p.cash = 0; yield* this.bankrupt(p); }
+  }
+
+  /**
+   * 協同作戰's 資金贈予 (the user 2026-11-28: 「破產前盟友可選資金贈予或任其破產」): `p` cannot pay `need` (after any
+   * 破產清算) — its living teammates are asked in seat order, the first who covers it ends the asking: a human playing by
+   * hand answers the 'amount' question (at least `need`, at most all its money; 取消 lets them go bankrupt), a computer
+   * (and a human's seat on 托管) gives `need` when it keeps RESCUE_KEEP × the 物價指數 and a tenth of its money. Only
+   * teammates who could cover all of it are asked. The gift goes into p's cash; returns it (0: nobody did).
+   */
+  *rescue(p: Player, need: number): Flow<number> {
+    if (!this.coop || need <= 0 || p.bankrupt || !p.whoPlays) return 0;
+    const mates = this.players.filter(q => this.teammates(p, q) && !q.bankrupt && q.whoPlays !== 0 && q.cash + q.bank >= need);
+    for (const q of mates) {
+      const can = q.cash + q.bank;
+      let gift = 0;
+      if (this.isHuman(q)) {
+        const a = yield ask({ t: 'amount', p: q.id, title: '資金贈予', text: `隊友${this.name(p.id)}錢不夠付，還差${need.toLocaleString('en-US')}元\n要送錢救他嗎？\n（取消：讓他破產）`, min: need, max: can, step: 1000 });
+        gift = typeof a === 'number' && a >= need ? Math.min(Math.trunc(a), can) : 0;
+      } else {
+        gift = can - need >= Math.max(RESCUE_KEEP * this.priceIndex, can / 10) ? need : 0;
+      }
+      if (!gift) continue;
+      yield* this.transfer(q.id, p.id, gift, 1, '資金贈予');
+      yield { t: 'fx', kind: 'rescue', p: q.id, target: p.id, data: { amount: gift } };
+      yield* this.say(q.id, `${this.name(q.id)}送給隊友${this.name(p.id)}${gift.toLocaleString('en-US')}元，救了他一命！`);
+      return gift;
+    }
+    return 0;
   }
 
   /** 大富豪模式 outside 大富翁城 (chips there): a player short of money sells before going bankrupt (raiseCash). */
@@ -730,6 +951,7 @@ export class Game {
    * as needed), or 派對模式's 破產清算 (everything, when the player says so); 0 when nothing is sold.
    */
   private *cover(p: Player, need: number): Flow<number> {
+    if (this.rules?.raise) { const got = yield* this.rules.raise(this, p, need); if (got !== undefined) return got; }
     if (PACE[this.pace].liquidate) return yield* this.paceLiquidate(p, need);
     const all = !this.canRaise();
     if (all && !(yield* this.wantsLiquidation(p, need))) return 0;
@@ -903,11 +1125,14 @@ export class Game {
    * Hospital / prison _rich4_add_player_days_in_hospital|prison (docs/rules/06 §2.4): already inside adds the days,
    * otherwise the player is moved there. Either way: insurance pays days × 2000 × F and bad days add up.
    */
-  *sendTo(p: Player, place: 'hospital' | 'prison', days: number): Flow {
+  *sendTo(p: Player, place: 'hospital' | 'prison', days: number, by?: BlastBy): Flow {
     if (!p.whoPlays) return;
+    if (this.rules?.sendTo && (yield* this.rules.sendTo(this, p, place, days, by))) return;   // 盛世起航 at sea
     // 大富豪模式: someone in another city goes to that city's hospital / prison; nobody on the way (docs/rules/17 §8).
     if (this.world && !this.here(p)) { const c = this.world.hooks.cityOf(p); if (c && c !== this) yield* c.sendTo(p, place, days); return; }
     if (this.world && (yield* this.world.hooks.overlordRelease(this, p, place))) return; // 城市霸主: out the same day
+    // A map without one (大富翁城 重做, docs/rules/19 §15: no hospital, no prison): nothing happens.
+    if (!(place === 'hospital' ? this.board.nodes.some(n => n.event === 5) : this.board.nodes.some(n => n.event === 4))) return;
     // Presentation only (docs/rules/11 §6.1): the victim's line and the ambulance / police car before the move.
     yield { t: 'fx', kind: place === 'hospital' ? 'to-hospital' : 'to-prison', p: p.id, data: { days, fresh: !p[place] } };
     if (p[place]) p[place] = ((p[place] & 0x7f) + days) & 0x7f;
@@ -962,7 +1187,13 @@ export class Game {
         // 歌舞伎町's 暴走卡 (docs/rules/21 §7.5): another whole turn at once, the day not ended in between.
         while (!this.over && p.whoPlays && this.rules?.extraTurn?.(this, p)) yield* this.playerTurn(p);
         // 派對模式's 等待中下單: what the others ordered during this turn (the room's host answers, as for 'seat').
-        if (!this.over && this.settings.party && !this.world && !p.bankrupt) yield* this.stocks.fillOrders(yield ask({ t: 'orders', p: p.id }));
+        // 投票結算 (issue #147) rides on the same answer, so every phone settles at this step.
+        if (!this.over && this.settings.party && !this.world && !p.bankrupt) {
+          const a = yield ask({ t: 'orders', p: p.id });
+          const settle = settleOf(a);
+          yield* this.stocks.fillOrders(settle ? settle.orders : a);
+          if (settle && !this.over) yield* this.settleVoted(settle.settle);
+        }
       } else yield* this.places.npcTurn(this.current);
       if (this.over) break;
       yield* this.outOfChips();
@@ -989,7 +1220,7 @@ export class Game {
    * from before) goes into the cash, a loan comes off it.
    */
   private foldChips(): void {
-    if (!this.rules?.chipsOnly) return;
+    if (!this.rules?.chipsOnly || this.rules.keepDeposit) return;
     for (const p of this.players) {
       if (p.bankrupt || (!p.bank && !p.loan && !p.specialFinance)) continue;
       p.cash += p.bank - p.loan; p.bank = 0; p.loan = 0; p.loanDue = 0; p.specialFinance = 0;
@@ -1025,6 +1256,12 @@ export class Game {
 
   /** Daily settlement fcn_0041cf67 (docs/rules/01 §4.2). */
   *dailySettlement(): Flow {
+    this.settling = true;
+    try { yield* this.settleDayNow(); } finally { this.settling = false; }
+  }
+  /** True while the day is settled (nobody's turn: `current` already names the next day's first player). */
+  settling = false;
+  private *settleDayNow(): Flow {
     const { date, newMonth } = nextDay(this.date);
     this.date = date;
     this.daysElapsed += 1;
@@ -1052,7 +1289,7 @@ export class Game {
       if (!this.rules?.chipsOnly) yield { t: 'fx', kind: 'month-report', data: this.monthReport(rows) as unknown as Record<string, unknown> };
       for (const p of this.players) { p.monthLoss = 0; p.monthGain = 0; p.monthBadDays = 0; }
       yield* this.objects.monthly();
-      yield* this.blackMarket.monthly();
+      if (!this.noMarket) yield* this.blackMarket.monthly();
       this.monthsElapsed += 1;
     }
     yield* this.holidayGift();
@@ -1073,7 +1310,7 @@ export class Game {
     if (this.world || this.rules || !HOLIDAY_GIFT.on) return;
     const slot = this.mapSlot, d = this.date;
     const xmas = monthOf(d) === 12 && dayOf(d) === 25 && slot >= 0 && slot <= 7 && slot !== 5;
-    const eve = slot === 5 && lunarNewYearEve(d);
+    const eve = slot === 5 && (ruleOn(this.settings.level, 'lunar-table') ? lunarEve(d) : lunarNewYearEve(d));
     if (!xmas && !eve) return;
     const lines: { p: number; text: string }[] = [];
     for (const p of this.living()) {
@@ -1111,6 +1348,7 @@ export class Game {
 
   /** Price index _rich4_update_price_index (docs/rules/02 §1): only ever rises. */
   updatePriceIndex() {
+    if (this.rules?.noPriceIndex) { this.priceIndex = 1; return; }
     const living = this.living();
     if (!living.length) return;
     const avg = Math.trunc(living.reduce((s, p) => s + this.wealth(p), 0) / living.length);
@@ -1121,6 +1359,11 @@ export class Game {
 
   /** Daily victory check fcn_0041d89e (docs/rules/01 §8.1). */
   private *checkVictory(): Flow {
+    // 投票結算's day (派對模式, issue #147): the richest wins, whatever else the game would wait for
+    if (this.settleDay && this.daysElapsed >= this.settleDay && this.settleOn) {
+      if (this.coop) { yield* this.finishSide(this.richerSide()); return; }
+      const best = this.richestLiving(); if (best) { yield* this.finish(best.id); return; }
+    }
     const ch = this.challenge ? this.challengeTracker : undefined;
     if (ch) {
       // 挑戰模式 (docs/rules/26 §2): with a deadline the most stars when it comes (ties: the richer); without one the
@@ -1135,7 +1378,14 @@ export class Game {
       } else if (!years && ch.winner >= 0 && ch.stars(this.players[ch.winner]) >= CHALLENGE_WIN) yield* this.finish(ch.winner);
       return;
     }
-    if (!this.daysLimit && !this.victoryTarget) return;
+    if (this.rules?.endless || (!this.daysLimit && !this.victoryTarget)) return;
+    // 協同作戰: the day limit, or anyone reaching the money target, ends it — the richer side together wins
+    if (this.coop) {
+      const timeUp = this.daysLimit && this.daysElapsed >= this.daysLimit;
+      const rich = this.victoryTarget && this.living().some(p => this.wealth(p) >= this.victoryTarget);
+      if (timeUp || rich) yield* this.finishSide(this.richerSide());
+      return;
+    }
     let best: Player | null = null, bestWealth = 0;
     for (const p of this.living()) {
       const w = this.wealth(p);
@@ -1147,8 +1397,52 @@ export class Game {
     if (timeUp || rich) yield* this.finish(best.id);
   }
 
+  /** 派對模式's 投票結算 (issue #147): the room voted for it — in this room, a turn-based game and not 大富豪模式. */
+  get settleOn(): boolean { return !!this.settings.party && !this.settings.realtime && !this.world && ruleOn(this.settings.level, 'party-settle'); }
+
+  /** The richest player still playing (by 總資產; the first on a tie), who wins a 投票結算. */
+  richestLiving(): Player | undefined {
+    const pool = this.players.filter(p => !p.bankrupt);
+    let best: Player | undefined, bestWealth = 0;
+    for (const p of pool.length ? pool : this.living()) { const w = this.wealth(p); if (!best || w > bestWealth) { best = p; bestWealth = w; } }
+    return best;
+  }
+
+  /**
+   * 投票結算 passed (the host's answer to the 'orders' question): `now` the game ends here, the richest the winner;
+   * `days` it ends at the daily settlement SETTLE_DAYS days on (settleDay, saved), ranked the same way.
+   */
+  *settleVoted(opt: SettleOpt): Flow {
+    if (!this.settleOn || this.over) return;
+    if (opt === 'now') {
+      if (this.coop) { yield* this.finishSide(this.richerSide()); return; }
+      const best = this.richestLiving(); if (best) yield* this.finish(best.id); return;
+    }
+    if (opt === 'days' && !this.settleDay) this.settleDay = this.daysElapsed + SETTLE_DAYS;
+  }
+
   /** 即時制's time limit (core/realtime.ts): the game ends now, `winner` the richest. */
   *finishNow(winner: number): Flow { yield* this.finish(winner); }
+
+  /** 協同作戰: the side with the more 總資產 together (true the humans; a tie the humans). */
+  richerSide(): boolean { return this.sideTotal(true) >= this.sideTotal(false); }
+
+  /**
+   * 協同作戰's end: `humans`' side wins together (the user: 「玩家聯盟對電腦聯盟」). The game's winner is that side's
+   * richest still in the game (the results screen marks the whole side); `side` says which won.
+   */
+  private *finishSide(humans: boolean): Flow {
+    const pool = this.players.filter(q => this.side(q) === humans);
+    const live = pool.filter(q => !q.bankrupt);
+    let best: Player | undefined;
+    for (const q of live.length ? live : pool) if (!best || this.wealth(q) > this.wealth(best)) best = q;
+    const winner = best?.id ?? -1, side: CoopSide = humans ? 'human' : 'cpu';
+    yield* this.say(undefined, humans ? '協同作戰結束\n\n玩家聯手獲勝！' : '協同作戰結束\n\n電腦聯手獲勝！');
+    for (const p of this.players) if (p.id !== winner) p.whoPlays = 0;
+    const code = humans ? (this.players.filter(p => p.human).length === 1 ? 2 : 3) : 1;
+    this.over = { winner, code, side };
+    yield { t: 'gameover', winner, code, side };
+  }
 
   private *finish(winner: number): Flow {
     for (const p of this.players) if (p.id !== winner) p.whoPlays = 0;
@@ -1269,7 +1563,7 @@ export class Game {
     if (this.settings.party && p.whoPlays === 1 && p.autopilot && (yield ask({ t: 'auto-turn', p: p.id })) === 1) p.autopilot = false; // 1 = 取消托管
     // 派對模式's 途中加入 (the user 2026-11-03): a computer's turn first asks whether a player who joined the game takes
     // the seat over (the room's host answers, so every phone switches at the same point): from now on a human's.
-    if (this.settings.party && this.settings.dropIn && !p.human && p.whoPlays) {
+    if (this.settings.party && this.settings.dropIn && !this.coop && !p.human && p.whoPlays) {
       const a = (yield ask({ t: 'seat', p: p.id })) as { nick?: string } | 0 | undefined;
       if (a && typeof a === 'object') {
         const was = this.name(p.id);
@@ -1298,18 +1592,21 @@ export class Game {
     if (human) {
       for (;;) {
         const maxDice = p.traffic === 3 ? 1 : p.traffic + 1;
-        const a = (yield ask({ t: 'turn', p: p.id, maxDice, canUseCard: p.cards.length > 0, canUseTool: p.tools.some(Boolean) })) as TurnAnswer | undefined;
+        const fullSpeed = this.rules?.fullSpeedOffered?.(this, p);   // 盛世起航: the sail's 全速前進
+        const a = (yield ask({ t: 'turn', p: p.id, maxDice, canUseCard: p.cards.length > 0, canUseTool: p.tools.some(Boolean), ...(fullSpeed ? { fullSpeed } : {}) })) as TurnAnswer | undefined;
         // 派對模式: a late answer to an earlier question (a player dropped: 「Cannot use 'in' operator」, room 6425) asks again.
         if (typeof a === 'number') continue;
-        if (!a || 'dice' in a) { if (a?.dice) p.dice = Math.max(1, Math.min(maxDice, a.dice)); break; }
+        if (!a || 'dice' in a) { if (a?.dice) p.dice = Math.max(1, Math.min(maxDice, a.dice)); this.rules?.turnAnswered?.(this, p, a); break; }
         if ((a.action === 'card' || a.action === 'tool') && this.isBeggar(p)) yield* this.say(p.id, '卡片和道具先存著，東山再起之後才能用');
+        else if (a.action === 'nav') { if (this.rules?.turnNav) yield* this.rules.turnNav(this, p, String(a.to ?? '')); }
         else if (a.action === 'card') yield* this.cards.humanUse(p);
         else if (a.action === 'tool') yield* this.tools.humanUse(p);
         // Leaving the stock screen or the trade board checks for a new bank operator (rich4_ui_stock.asm:3043,
         // rich4_ui_sale.asm:5627).
         else if ((a.action === 'stock' || a.action === 'trade') && this.isBeggar(p)) yield* this.say(p.id, '乞丐不能買賣股票和地產');
+        else if ((a.action === 'stock' || a.action === 'trade') && this.rules?.marketsOff?.(this, p)) yield* this.say(p.id, '出海以後，城裡的股票和地產就不能買賣了');
         else if (a.action === 'stock') { yield* this.stocks.humanMarket(p); if (!this.over) yield* this.financeRecall(); }
-        else if (a.action === 'trade' && this.settings.mapRules?.noBlackMarket) yield* this.say(p.id, '這張地圖沒有黑市');
+        else if (a.action === 'trade' && this.noMarket) yield* this.say(p.id, '這一局沒有黑市');
         else if (a.action === 'trade') { yield* this.blackMarket.humanMarket(p); if (!this.over) yield* this.financeRecall(); }
         else if (a.action === 'surrender') { yield* this.surrender(p); return; }
         else if (a.action === 'autopilot') { p.autopilot = true; break; } // 托管: the computer plays from here
@@ -1326,6 +1623,7 @@ export class Game {
       human = this.isHuman(p);
     }
     if (!human && this.isBeggar(p)) this.aiChooseDice(p); // 托管 beggar: no stocks, no market, just the dice
+    else if (!human && this.rules?.marketsOff?.(this, p)) { /* 盛世起航, at sea: the ship just sails (its dice are the map's) */ }
     else if (!human && this.smartAi(p)) {
       // The smarter computer (派對模式, 中級 / 困難; core/smart-ai.ts): its own stock, card and tool play, then its dice.
       yield* this.smart.beforeDice(p);
@@ -1336,12 +1634,12 @@ export class Game {
       if (pending !== 'depart') this.smart.chooseDice(p);
     } else if (!human) {
       // Computer turn (01 §3.5): stocks, then a card or a tool, then dice.
-      yield* this.stocks.aiTrade(p);
+      if (!(this.rules?.aiShares && (yield* this.rules.aiShares(this, p)))) yield* this.stocks.aiTrade(p);
       if (this.over) return;
       yield* this.financeRecall(); // rich4.asm:11632, right after the computer's buying and selling
       if (this.over) return;
       // Where the original runs the trade board for computers; the black market uses its own random stream.
-      if (!this.settings.mapRules?.noBlackMarket) yield* this.blackMarket.aiTurn(p);
+      if (!this.noMarket) yield* this.blackMarket.aiTurn(p);
       if (this.over) return;
       // 大富豪模式 (docs/rules/17 §3.4): a computer that wants to travel may aim at the station / airport with the
       // remote dice first (world only; a normal game draws its rand() here as before).
@@ -1359,7 +1657,8 @@ export class Game {
 
   /** First landing fcn_0040829d (docs/rules/01 §2.5): a random free node and a random neighbour as the way in. */
   private *airdrop(p: Player): Flow {
-    const node = this.randomFreeNode(undefined, 0);
+    const start = this.rules?.startNode?.(this, p);   // 盛世起航 · 航海圖: a square of 南洋's open water
+    const node = start ? this.node(start) : this.randomFreeNode(undefined, 0);
     const ways = node.adjacent.filter(Boolean);
     p.node = node.id;
     p.lastNode = ways[this.rng.below(ways.length)];
@@ -1399,6 +1698,7 @@ export class Game {
   private *depart(p: Player): Flow {
     this.tools.storeState(p);
     if (p.stay) { yield* this.land(p); return; }
+    if (this.rules?.course) yield* this.rules.course(this, p);   // 盛世起航 at sea
     let steps: number;
     if (p.turtle) steps = 1;
     else {
@@ -1530,7 +1830,7 @@ export class Game {
       this.rt?.claim(ref, p.id);
       const yes = this.isHuman(p)
         ? (yield ask({ t: 'yesno', p: p.id, kind: 'buy-land', text: `${land.name}\n\n費用:${price}元\n\n是否買下此地？`, price })) as boolean
-        : this.smartAi(p) ? this.smart.wantsToBuy(p, price, land) : this.aiCanAfford(p, price);
+        : this.rules?.aiSpend?.(this, p, price, 'buy') ?? (this.smartAi(p) ? this.smart.wantsToBuy(p, price, land) : this.aiCanAfford(p, price));
       this.rt?.release(ref, p.id);
       if (!yes) return;
       if (!(yield* this.rtStill(p, price, () => (land.owner ? `${land.name}已經被${this.name(land.owner - 1)}買走了` : null)))) return;
@@ -1548,7 +1848,7 @@ export class Game {
       if (cost > p.cash) { if (this.isHuman(p)) yield* this.say(p.id, '您的現金不足！'); return; }
       const yes = this.isHuman(p)
         ? (yield ask({ t: 'yesno', p: p.id, kind: 'upgrade-land', text: `${land.name}\n\n升級費用:${cost}元\n\n是否升級？`, price: cost })) as boolean
-        : this.smartAi(p) ? this.smart.wantsToBuild(p, cost) : true; // computers always build when they have the cash
+        : this.rules?.aiSpend?.(this, p, cost, 'build') ?? (this.smartAi(p) ? this.smart.wantsToBuild(p, cost) : true); // computers always build when they have the cash
       if (!yes) return;
       if (!(yield* this.rtStill(p, cost, () => (land.owner !== me ? `${land.name}已經不是你的了` : land.level >= 5 ? '已經蓋到頂了' : null)))) return;
       if (yield* this.investmentBlocked(p)) return;
@@ -1581,7 +1881,8 @@ export class Game {
     const owner = this.players[land.owner - 1];
     if (!(yield* this.ownerCollects(owner, land.tmpState, '過路費'))) return;
     let base = this.calcToll(land.owner, land.chain ? null : land.name);
-    const allyPart = owner.ally ? this.calcToll(owner.ally, land.chain ? null : land.name) : 0;
+    // (協同作戰: an ally who is the payer's teammate takes no share)
+    const allyPart = owner.ally && !this.teammates(p, owner.ally - 1) ? this.calcToll(owner.ally, land.chain ? null : land.name) : 0;
     if (land.tmpState) base *= 2;
     if (this.rules?.tollFactor) base = Math.round(base * this.rules.tollFactor(this, land)); // 歌舞伎町 (docs/rules/21 §6, §7.5)
     base = this.debtToll(owner, base);
@@ -1595,7 +1896,7 @@ export class Game {
     yield* this.say(undefined, `這塊地屬於${this.name(owner.id)}\n請付過路費${total}元`);
     const paid = yield* this.collect(p, owner, total, '過路費', true);
     if (paid === null) return;
-    if (owner.ally && total) {
+    if (owner.ally && total && (allyPart > 0 || !this.coop)) {
       const allyShare = Math.trunc((paid.amount * allyPart) / total);
       yield* this.transfer(paid.payer, land.owner - 1, paid.amount - allyShare, 0, '過路費');
       yield* this.transfer(paid.payer, owner.ally - 1, allyShare, 0, '過路費');
@@ -1636,7 +1937,7 @@ export class Game {
     }
     const death = this.objects.deathPayer(this.players[payer]);
     if (death !== null) { yield* this.say(undefined, `死神顯靈\n\n由${this.name(death)}賠償${fee}`); payer = death; }
-    if (payer === owner.id || payer === owner.ally - 1) return null;
+    if (payer === owner.id || payer === owner.ally - 1 || this.teammates(payer, owner)) return null;
     return { payer, amount };
   }
 
@@ -1646,6 +1947,7 @@ export class Game {
     const reason =
       tmpState >> 4 && tmpState & 0xf ? `房屋查封中，免收${fee}！`
       : owner.ally === this.current + 1 ? `與${name}同盟中，免收${fee}！`
+      : this.teammates(owner, this.current) ? `${name}是隊友，免收${fee}！`
       : this.objects.godType(owner) === 15 ? `死神顯靈，免收${fee}！`
       : owner.hotel ? `${name}住宿中，免收${fee}！`
       : owner.vanish ? `${name}消失中，免收${fee}！`
@@ -1705,7 +2007,7 @@ export class Game {
       this.rt?.claim(fref, p.id);
       const yes = this.isHuman(p)
         ? (yield ask({ t: 'yesno', p: p.id, kind: 'buy-facility', text: `${f.name}\n\n費用:${price}元\n\n是否買下此地？`, price })) as boolean
-        : this.smartAi(p) ? this.smart.wantsToBuy(p, price, undefined, f.name) : this.aiCanAfford(p, price);
+        : this.rules?.aiSpend?.(this, p, price, 'buy') ?? (this.smartAi(p) ? this.smart.wantsToBuy(p, price, undefined, f.name) : this.aiCanAfford(p, price));
       this.rt?.release(fref, p.id);
       if (!yes) return;
       if (!(yield* this.rtStill(p, price, () => (f.owner ? `${f.name}已經被${this.name(f.owner - 1)}買走了` : null)))) return;
@@ -1721,7 +2023,7 @@ export class Game {
       if (f.level === 0) {
         const cost = f.price * this.priceIndex;
         if (cost > p.cash) { if (this.isHuman(p)) yield* this.say(p.id, '您的現金不足！'); return; }
-        if (this.smartAi(p) && !this.smart.wantsToBuild(p, cost)) return;
+        if (!this.isHuman(p) && !(this.rules?.aiSpend?.(this, p, cost, 'build') ?? (!this.smartAi(p) || this.smart.wantsToBuild(p, cost)))) return;
         const resort = this.world ? this.world.hooks.resort(this) : 1;
         f.type = this.isHuman(p)
           ? Math.max(0, Math.min(4, Number(yield ask({ t: 'facility-type', p: p.id, price: cost,
@@ -1742,7 +2044,7 @@ export class Game {
       if (cost > p.cash) { if (this.isHuman(p)) yield* this.say(p.id, '您的現金不足！'); return; }
       const yes = this.isHuman(p)
         ? (yield ask({ t: 'yesno', p: p.id, kind: 'upgrade-facility', text: `${f.name}\n\n升級費用:${cost}元\n\n是否升級？`, price: cost })) as boolean
-        : this.smartAi(p) ? this.smart.wantsToBuild(p, cost) : true;
+        : this.rules?.aiSpend?.(this, p, cost, 'build') ?? (this.smartAi(p) ? this.smart.wantsToBuild(p, cost) : true);
       if (!yes) return;
       if (!(yield* this.rtStill(p, cost, () => (f.owner !== me ? `${f.name}已經不是你的了` : f.level >= this.facilityTop(f) ? '已經蓋到頂了' : null)))) return;
       if (yield* this.investmentBlocked(p)) return;
@@ -1843,7 +2145,7 @@ export class Game {
     if (amount > 0) {
       const death = this.objects.deathPayer(this.players[payer]);
       if (death !== null) { yield* this.say(undefined, `死神顯靈\n\n由${this.name(death)}賠償${fee}`); payer = death; }
-      if (payer !== owner.id && payer !== owner.ally - 1) f.lastFee = yield* this.transfer(payer, owner.id, amount, 0, fee);
+      if (payer !== owner.id && payer !== owner.ally - 1 && !this.teammates(payer, owner)) f.lastFee = yield* this.transfer(payer, owner.id, amount, 0, fee);
     }
     return stayer;
   }
@@ -1916,6 +2218,7 @@ export class Game {
 
   *atm(p: Player): Flow {
     if (this.rules?.chipsOnly) return; // 大富翁城: chips only, no deposits (docs/rules/19 §2)
+    if (this.rules?.bankVisit && (yield* this.rules.bankVisit(this, p))) return;   // 盛世起航 at sea: the 錢莊
     if (p.bankRefused) {
       if (this.isHuman(p)) yield* this.say(p.id, `銀行拒絕往來還剩${(p.bankRefused & 0x7f) + 1}天`);
       return;
@@ -1932,6 +2235,7 @@ export class Game {
       yield { t: 'bank', p: p.id };
       return;
     }
+    if (this.rules?.aiAtm?.(this, p)) { yield { t: 'bank', p: p.id }; yield* this.financeReserve(p); return; }
     if (this.smartAi(p)) { this.smart.atm(p); yield { t: 'bank', p: p.id }; yield* this.financeReserve(p); return; }
     // Computer ATM: steer cash towards the character's cash ratio (more early in the month, less late).
     const total = p.cash + p.bank;
@@ -1960,10 +2264,10 @@ export class Game {
    * belongs to a company he controls gets the chairman's room; computers never use special financing.
    */
   /** 自建地圖's 假日銀行不開門: Saturdays and Sundays. */
-  bankClosed(): boolean { const w = weekday(this.date); return !!this.settings.mapRules?.bankHoliday && (w === 0 || w === 6); }
+  bankClosed(): boolean { const w = weekday(this.date); return this.facOff('bankHoliday') && (w === 0 || w === 6); }
 
   *bankCounter(p: Player): Flow {
-    if (p.bankRefused || this.rules?.noLoans || this.settings.mapRules?.noLoans) return; // 大富翁城's finale: chips, no loans (docs/rules/19 §2)
+    if (p.bankRefused || this.rules?.noLoans || this.facOff('noLoans')) return; // 大富翁城's finale: chips, no loans (docs/rules/19 §2)
     const wealth = this.wealth(p);
     // 挑戰模式 (docs/rules/26 §2): in debt, no loans and no special financing.
     const indebted = this.challenge && p.cash < 0;
@@ -2002,6 +2306,7 @@ export class Game {
       return;
     }
     if (indebted) { yield { t: 'bank', p: p.id }; return; }
+    if (this.rules?.aiAtm?.(this, p, true)) { yield { t: 'bank', p: p.id }; return; }
     if (this.smartAi(p)) { this.smart.bankCounter(p); yield { t: 'bank', p: p.id }; return; }
     const ch = CHARACTERS[p.character], money = p.cash + p.bank;
     // 大富豪模式 (the user 2026-10-19: computers borrowed against their land and went bankrupt at the due date): it repays
@@ -2087,6 +2392,7 @@ export class Game {
     if (this.isBeggar(p) && quit) { p.whoPlays = 0; yield { t: 'bankrupt', p: p.id }; yield* this.lastStanding(); return; }
     if (p.bankrupt || !p.placed) return;
     const beg = this.beggarRule(p) && !quit;
+    this.rules?.beforeBankrupt?.(this, p);
     if (!beg) p.whoPlays = 0;
     p.bankrupt = true;
     this.objects.detachAll(p);
@@ -2100,18 +2406,20 @@ export class Game {
     for (const q of this.players) q.hostility[p.id] = 0;
     yield { t: 'bankrupt', p: p.id };
     if (beg) { p.begAt = []; yield* this.say(p.id, `${this.name(p.id)}破產了，變成乞丐！\n路上碰到誰就向誰要${BEG}元，要到${REVIVE / 10000}萬元就能東山再起`); }
-    else if (this.players.filter(q => q.human).length === 1 && p.human) { yield* this.lose(); return; }
+    else if (!this.coop && this.players.filter(q => q.human).length === 1 && p.human) { yield* this.lose(); return; }
     if (yield* this.lastStanding()) return;
     const owner = p.id + 1, released: number[] = [];
     for (const l of this.board.lands) if (l.owner === owner) { l.owner = 0; l.expire = 0; released.push(l.id + 2000); }
-    for (const f of this.board.facilities) if (f.owner === owner) { f.owner = 0; f.expire = 0; released.push(f.id + 4000); }
+    // (大富翁城: the halls stay built, ownerless — whoever lands there may buy one with its hall; nothing auctioned)
+    const clear = !!this.rules?.bankruptClears;
+    for (const f of this.board.facilities) if (f.owner === owner) { f.owner = 0; f.expire = 0; if (clear) f.tmpState = 0; else released.push(f.id + 4000); }
     for (const c of this.board.companies) if (c.controller === owner) c.controller = 0;
     yield { t: 'board' };
     yield* this.stocks.sellAll(p, true);
     yield* this.tools.dropAll(p);
     yield* this.cards.dropAll(p);
     this.places.lottery = this.places.lottery.map(b => (b === owner ? 0 : b));
-    if (!this.rt && released.length > 3) {
+    if (!this.rt && !this.rules?.bankruptClears && released.length > 3) {
       // Three random released properties go to public auction; the proceeds go to the lottery pool.
       const picked = new Set<number>();
       while (picked.size < 3) picked.add(released[this.rng.below(released.length)]);
@@ -2124,6 +2432,13 @@ export class Game {
    * no human left (nor a human beggar who could come back) and the computers win.
    */
   private *lastStanding(): Flow<boolean> {
+    // 協同作戰: a side wins when everyone of the other is bankrupt (a beggar counts as bankrupt)
+    if (this.coop) {
+      const stands = (humans: boolean) => this.players.some(q => this.side(q) === humans && !q.bankrupt && (q.whoPlays !== 0 || !q.placed));
+      if (!stands(false)) { yield* this.finishSide(true); return true; }
+      if (!stands(true)) { yield* this.finishSide(false); return true; }
+      return false;
+    }
     // (who has not landed yet, the first day, is in the game too)
     const living = this.players.filter(q => !q.bankrupt && (q.whoPlays !== 0 || !q.placed)), humans = living.filter(q => q.human);
     if (!humans.length && !this.players.some(q => q.human && this.isBeggar(q))) { this.over = { winner: living[0]?.id ?? -1, code: 1 }; yield { t: 'gameover', winner: living[0]?.id ?? -1, code: 1 }; return true; }
@@ -2209,7 +2524,7 @@ export class Game {
    * gives up first names a player for Death (type 15) to haunt, then goes bankrupt.
    */
   private *surrender(p: Player): Flow {
-    const others = this.living().filter(q => q.id !== p.id);
+    const others = this.living().filter(q => q.id !== p.id && !this.teammates(p, q)); // (協同作戰: not on a teammate)
     if (this.players.filter(q => q.human && !q.bankrupt).length > 1 && others.length) {
       const target = (yield ask({ t: 'pick-player', p: p.id, title: '請死神去找誰？', players: others.map(q => q.id), cancellable: true })) as number;
       if (target >= 0 && this.players[target]) yield* this.objects.callDeath(this.players[target]);

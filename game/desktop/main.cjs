@@ -6,6 +6,19 @@ const fs = require('node:fs');
 const { dirname, join, normalize, sep } = require('node:path');
 const { pathToFileURL } = require('node:url');
 
+// 修改器 (the user 2026-12-06: 「下一個版本就把調試入口關掉，讓那個修改器失效」 — one was out for 1.3.3 that started the
+// shipped game with Electron's debugging port and ran its scripts in the page). The shipped app takes none of it:
+// started with a debugging switch it starts itself again without it, the page has no dev tools, and the scripted test
+// runs below (RICH4_STEPS / RICH4_CLICK) are for the unpacked app only. (electron-builder.config.cjs electronFuses
+// shuts the main process's own: ELECTRON_RUN_AS_NODE, NODE_OPTIONS, --inspect.)
+const SHIPPED = app.isPackaged;
+const DEBUG_ARG = /^--?(remote-debugging-[a-z-]+|remote-allow-origins|inspect(-[a-z-]+)?|js-flags|load-extension)(=|$)/i;
+if (SHIPPED && process.argv.slice(1).some(a => DEBUG_ARG.test(a))) {
+  app.relaunch({ args: process.argv.slice(1).filter(a => !DEBUG_ARG.test(a)) });
+  app.exit(0);
+  return;
+}
+
 protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true } }]);
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 
@@ -98,7 +111,7 @@ function createWindow() {
     width: size ? Number(size[1]) : 1280, height: size ? Number(size[2]) : 800, useContentSize: !!size,
     minWidth: size ? 200 : 800, minHeight: size ? 200 : 500, backgroundColor: '#0b2427', title: '大富翁4',
     // (allowRunningInsecureContent: 局域網房間 — another PC's room on the network is plain ws:// / http://, lan-find.ts)
-    autoHideMenuBar: true, webPreferences: { contextIsolation: true, sandbox: true, allowRunningInsecureContent: true, preload: join(__dirname, 'preload.cjs') },
+    autoHideMenuBar: true, webPreferences: { contextIsolation: true, sandbox: true, allowRunningInsecureContent: true, devTools: !SHIPPED, preload: join(__dirname, 'preload.cjs') },
   });
   win.loadURL('app://rich4/index.html');
   // Test runs: the page asks for a picture of itself (console 'RICH4-SHOT name' -> RICH4_SHOTS_DIR/name.png).
@@ -107,7 +120,7 @@ function createWindow() {
     if (m) require('node:fs').writeFileSync(join(process.env.RICH4_SHOTS_DIR, `${m[1].replace(/[\/:]/g, '_').slice(0, 80)}.png`), (await win.webContents.capturePage()).toPNG());
   });
   // A scripted run (RICH4_STEPS=steps.json: [{ js, wait, shot }]): each step's script in the page, a wait, a picture.
-  if (process.env.RICH4_STEPS) win.webContents.once('did-finish-load', async () => {
+  if (process.env.RICH4_STEPS && !SHIPPED) win.webContents.once('did-finish-load', async () => {
     const fs = require('node:fs'), steps = JSON.parse(fs.readFileSync(process.env.RICH4_STEPS, 'utf8'));
     const sleep = ms => new Promise(r => setTimeout(r, ms));
     for (const st of steps) {
@@ -126,7 +139,7 @@ function createWindow() {
   if (process.env.RICH4_SHOT) setTimeout(async () => {
     const img = await win.webContents.capturePage();
     require('node:fs').writeFileSync(process.env.RICH4_SHOT, img.toPNG());
-    if (process.env.RICH4_CLICK) await win.webContents.executeJavaScript(process.env.RICH4_CLICK).catch(() => {});
+    if (process.env.RICH4_CLICK && !SHIPPED) await win.webContents.executeJavaScript(process.env.RICH4_CLICK).catch(() => {});
     if (process.env.RICH4_SHOT2) setTimeout(async () => { require('node:fs').writeFileSync(process.env.RICH4_SHOT2, (await win.webContents.capturePage()).toPNG()); app.quit(); }, 15000);
     else app.quit();
   }, Number(process.env.RICH4_WAIT || 8000));

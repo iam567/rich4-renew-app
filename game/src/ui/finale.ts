@@ -26,6 +26,11 @@ export async function prepareFinale(bank: SpriteBank): Promise<void> {
       setFinaleBoard(applyOverlay(parseBoard(raw as RawMap), undefined, FINALE_MAP));
     } catch { /* not installed: no finale */ }
   }
+  await loadHallSprites(bank);
+}
+
+/** Registers the five halls' sprites (levels 1–5): 大富翁城's, and a player's map whose large plots may carry halls (core/plots.ts). */
+export async function loadHallSprites(bank: SpriteBank): Promise<void> {
   const out: MapSprites = {};
   // The five halls' sprites; a hall whose art is not there yet borrows the golden palace's (百家樂館, 1621..).
   const frames = async (res: number) => {

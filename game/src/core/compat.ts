@@ -39,6 +39,33 @@ export const CHANGES: readonly Change[] = [
   // the user 2026-11-25 (「所有股票都能自由買賣，不要非停到建築那裡才能買，全遊戲全局通用」): a company's 保留股份 is on the market
   // too, at the market's price (modules/stocks.ts onMarket); stopping at its building still offers it at its own
   { id: 'open-shares', since: '1.3.0', name: '股票：保留股份也能在股市直接買' },
+  // the user 2026-11-26 (「都是玩家的話…一個操作莊一個操作閒家，這樣雙方就不用都等著了」): at 大富翁城's tables a human
+  // banker plays the house — 21點 hits or stands, 德州撲克 shows down or concedes, the others are opened by the banker
+  // (core/casino-rules.ts duel; not in 1.3.1 — the user 2026-11-28: 大富翁城 waits for 1.4); a room with a phone without it plays the house by the rules as before
+  { id: 'casino-banker', since: '1.4.0', name: '大富翁城：莊家是玩家時親手開局、自己決定要牌和開牌' },
+  // issue #148 (the user 2026-11-28: 「那個地方只能賣最大2000股」): a company's tile sells at most 2,000 of its shares in a
+  // game at its low subscription price (modules/stocks.ts SUBSCRIBE_CAP), then only the market
+  // the user 2026-11-28 (「普通模式下加一個限制遊戲規則的功能…聯機也一起做」): 自訂規則 — chosen cards, tools, gods, boxes and
+  // stocks never appear in the game (GameSettings.ban, Game.banned); a room with a phone without it plays them all
+  // the user 2026-12-07: a player's map chooses the five buildings of its large plots, 大富翁城's halls among them
+  // (GameSettings.plots, core/plots.ts); a room with a phone without it builds the original five
+  { id: 'plot-kinds', since: '1.4.0', name: '自建地圖的大型用地：可以蓋賭場各館' },
+  { id: 'custom-ban', since: '1.3.1', name: '自訂規則：指定的卡片、道具、神仙、寶箱、股票整局不出現' },
+  { id: 'subscribe-cap', since: '1.3.1', name: '股票：公司格子認購每家最多 2000 股，賣完只能去股市買' },
+  // issue #147 (the user 2026-11-28: 「大家玩了不想玩了之後，可以投票直接出結果」): 派對模式's players vote to end the game
+  // now or in 10 days, ranked by 總資產 (core/game.ts settleVoted, ui/party-net.ts 投票結算); the result enters the
+  // game only through the host's answer to the 'orders' question, so every phone ends at the same step
+  { id: 'party-settle', since: '1.3.1', name: '派對：投票結算（立即或 10 天後按總資產）' },
+  // the user 2026-11-28 (「玩家聯盟對電腦聯盟、隊友不整人不收過路費、破產前盟友可選資金贈予或任其破產」): 協同作戰 — every human
+  // one side, the computers the other (GameSettings.coop, core/game.ts teammates, rescue, finishSide)
+  { id: 'coop', since: '1.3.1', name: '派對：協同作戰（玩家聯手對電腦）' },
+  { id: 'hell-no-stocks', since: '1.3.3', name: '股市關閉時，地獄難度的電腦也不炒股（issue #159）' },
+  // 2026-12-06: 除夕 came from each device's own Chinese calendar (Intl) and the devices do not agree (none at all, or
+  // 2027's a day early) — 武俠's 除夕 gift fell on different days; now a table in the game (core/date.ts lunarEve)
+  { id: 'lunar-table', since: '1.4.0', name: '武俠地圖的除夕送卡：每台裝置都在同一天' },
+  // issue #176 (「人機別總把現金都存進銀行」): a lot is paid for in cash, and a computer kept 15% of its money in the
+  // pocket — on a map of dear lots it bought nothing; its cash now covers the dearest lot it would buy (smart-ai.ts atm)
+  { id: 'ai-buy-cash', since: '1.4.0', name: '電腦去提款機會留夠買地的現金' },
 ];
 
 /** Compares two versions part by part as numbers (1.0.1.5 < 1.2.0 < 1.2.10); a missing part is 0. */

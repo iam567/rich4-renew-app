@@ -47,8 +47,16 @@ export function swapReaction(me: number, b: SwapBefore): { user: boolean; victim
 }
 
 /** The rules' turn-start notice 「%s坐牢中……還剩%d天！」 (game.ts playerTurn). */
+/**
+ * 盛世起航 at sea (the user 2026-12-08: 「角色的對話框就是顯示這個角色受到一些事件的反應…而不是把所有的東西都放在那個對話框裡。
+ * 你可以做成那種標籤寫出來…有些對話框文字太長，根本放不下」): a line that tells what happened — longer than a word or two of
+ * reaction — is a label over the map (Hud.tag), not the character's cloud.
+ */
+export const REPORT_LEN = 10;
+export function isReport(text: string): boolean { return text.replace(/\s/g, '').length > REPORT_LEN; }
+
 export function parseStuck(text: string): { name: string; what: string; days: number } | null {
-  const m = /^(.*?)(住宿中|消失中|坐牢中|住院中|冬眠中)……還剩(\d+)天！$/.exec(text);
+  const m = /^(.*?)(住宿中|住在度假村|消失中|坐牢中|住院中|冬眠中)……還剩(\d+)天！$/.exec(text);
   return m ? { name: m[1], what: m[2], days: Number(m[3]) } : null;
 }
 

@@ -50,7 +50,7 @@ fxScreens['finale-start'] = (ctx, fx) => new Promise<void>(done => {
         '整局的表現換成籌碼進城（原本的地產、股票、現金凍結保留到結局）・',
         '點券、卡片、道具保留・', '籌碼用完就出局',
       ].map(t => `<span class="ph">${t}</span>`).join('')}<br>${[
-        '10 塊用地蓋五種賭場：', '停在別人的賭場先付門票再賭一局・',
+        '10 塊用地蓋五種賭場：', '停在別人的賭場賭一局（贏了抽兩成水錢）・',
         `贏錢上限 Lv1 ${n((caps[1] ?? 10000) / chip)} … Lv5 ${n((caps[5] ?? 80000) / chip)} 籌碼`,
       ].map(t => `<span class="ph">${t}</span>`).join('')}</div>
       ${sold}

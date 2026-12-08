@@ -80,9 +80,27 @@ export function qmMusicSet(): MusicSet {
     themes: Object.fromEntries(Object.entries(QM_THEME).map(([k, i]) => [i, qmFile(`qm-${k}`)])) };
 }
 
+/**
+ * 盛世起航's own music (the user 2026-12-06: 「明朝的背景音樂和航海的背景音樂應該做一個專屬的」;
+ * tools/tycoon-art/shengshi_music_suno.py): early Ming pieces in 南京城 (秦淮河, the capital, 龍江寶船廠) and the treasure
+ * fleet's at sea (setting sail, 南洋, the Indian Ocean, Arabia, homeward), the jingle at the opening's end. The same
+ * 專屬音樂 setting. One set for each half, kept (the engine tells sets apart by the object): going back to a half goes
+ * on with its music. Each piece's first take (the second ones, `-b`, stay out of the app: its size).
+ */
+export const SS_MAP_ID = 112, SS_SEA_ID = 113;
+export const SS_CITY = ['ss-city-qinhuai', 'ss-city-market', 'ss-city-capital', 'ss-city-shipyard'] as const;
+export const SS_SEA = ['ss-sea-sail', 'ss-sea-nanyang', 'ss-sea-indian', 'ss-sea-arabia', 'ss-sea-home'] as const;
+const ssFile = (name: string) => ({ name, url: `${ASSETS}/maps/remake/nanjing/music/${name}.m4a`, len: 0 });
+let ssSets: { city: MusicSet; sea: MusicSet } | null = null;
+export function ssMusicSet(sea: boolean): MusicSet {
+  ssSets ??= { city: { tracks: SS_CITY.map(ssFile), fanfare: ssFile('ss-fanfare') }, sea: { tracks: SS_SEA.map(ssFile), fanfare: ssFile('ss-fanfare') } };
+  return sea ? ssSets.sea : ssSets.city;
+}
+
 /** Which music a game plays: 激情歲月's, 長安's or 清明上河's own on that map (a normal game, the setting on), else none (the original's). */
 export function musicSetFor(mapId: number, o: { tycoon?: boolean; on?: boolean; clean?: boolean } = {}): MusicSet | null {
-  if (o.tycoon || (mapId !== JQ_MAP_ID && mapId !== CN_MAP_ID && mapId !== QM_MAP_ID)) return null;
+  if (o.tycoon || (mapId !== JQ_MAP_ID && mapId !== CN_MAP_ID && mapId !== QM_MAP_ID && mapId !== SS_MAP_ID && mapId !== SS_SEA_ID)) return null;
   if (!(o.on ?? jqMusicMode() === 0)) return null;
+  if (mapId === SS_MAP_ID || mapId === SS_SEA_ID) return ssMusicSet(mapId === SS_SEA_ID);
   return mapId === CN_MAP_ID ? cnMusicSet() : mapId === QM_MAP_ID ? qmMusicSet() : jqMusicSet(o.clean);
 }

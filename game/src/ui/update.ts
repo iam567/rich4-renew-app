@@ -10,11 +10,18 @@
  * {version, shell, files: {path: [hash, size]}}; f/<hash> the files. `shell` is what the installed app's native part
  * can do (update-manifest.mjs SHELL): an update needing more is not applied — that phone is told to download the
  * new installer. Nothing on screen names a server (the user): only 「更新」.
+ *
+ * Through a 私服 (the user 2026-11-28: 「在線更新（主服務器）連不上的話，就去私服更新」): when the latest file cannot be had
+ * from the update server, the 私服 this player is on, then those they have been on, then their 收藏 are asked at
+ * http://<私服>/u/… (tools/private-server/update-relay.cjs passes our files on); the first answering with a latest
+ * file signed by us (update-sig.ts) is used for the version's list too — which must be signed as well — and its files
+ * (each by its hash, as always). From the update server itself unsigned files (every version before) still count.
  */
 import { Capacitor } from '@capacitor/core';
 import { Directory, Filesystem } from '@capacitor/filesystem';
 import { audio } from './audio';
 import { COMPAT_FROM, together } from '../core/compat';
+import { latestText, manifestText, verifySig } from './update-sig';
 
 const SERVER = 'https://rich.areu.pro/u';
 const DIR = 'rich4-update';
@@ -22,9 +29,9 @@ const DIR = 'rich4-update';
 export const RUNNING = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '0';
 
 type Files = Record<string, [string, number]>;
-interface Manifest { version: string; shell: number; files: Files }
+interface Manifest { version: string; shell: number; files: Files; sig?: string }
 /** `versions`: every version of this installer generation one can switch to (publish-update.mjs keeps the list). */
-export interface Latest { version: string; shell: number; notes?: string[]; versions?: string[] }
+export interface Latest { version: string; shell: number; notes?: string[]; versions?: string[]; sig?: string }
 export type UpdateState =
   | { kind: 'none' }                                   // the newest, or nothing to compare with (no answer, the web)
   | { kind: 'ready'; version: string; notes: string[] } // can be updated in the game (notes: what it changes)
@@ -34,11 +41,16 @@ export type UpdateState =
  * The test channel (only for trying an update before players get it): a build made with RICH4_UPDATE_CHANNEL=test,
  * or localStorage rich4.update.channel = 'test'.
  */
-function base(): string {
+function channel(): string {
   let ch = typeof __UPDATE_CHANNEL__ === 'string' ? __UPDATE_CHANNEL__ : '';
   try { ch = localStorage.getItem('rich4.update.channel') ?? ch; } catch { /* none */ }
-  return /^[a-z0-9-]{1,20}$/.test(ch) ? `${SERVER}/${ch}` : SERVER;
+  return /^[a-z0-9-]{1,20}$/.test(ch) ? ch : '';
 }
+/** Where the update comes from: the update server, or the 私服 its latest file came through (`via`). */
+interface Source { root: string; via: { addr: string; name: string } | null }
+let source: Source = { root: SERVER, via: null };
+/** Where the update just found comes from (null: the update server). */
+export const updateVia = () => source.via;
 
 /** "0.9.10" > "0.9.9". */
 export function newer(a: string, b: string): boolean {
@@ -122,7 +134,57 @@ const installed = () => (own ??= getJson<Manifest>(new URL('update-base.json', t
  * installs (1.2 was never offered to 1.1 by the online update) and reads latest-2.json (publish-update.mjs).
  */
 export const LATEST_FILE = 'latest-2.json';
-export const fetchLatest = () => getJson<Latest>(`${base()}/${LATEST_FILE}`);
+
+/** A 私服 answering within this (each asked at the same time; the first of them in order that has it is taken). */
+const SERVER_MS = 4000;
+/** At most this many 私服 are asked. */
+const SERVERS_ASKED = 4;
+
+/** The signed fields alone (what came through a 私服: nothing unsigned is believed). */
+const latestOk = async (l: Latest | null, ch: string): Promise<boolean> => !!l && typeof l.version === 'string' && await verifySig(latestText(ch, LATEST_FILE, l), l.sig);
+const onlySigned = (l: Latest): Latest => ({ version: l.version, shell: l.shell, ...(l.notes != null ? { notes: l.notes } : {}), ...(l.versions != null ? { versions: l.versions } : {}) });
+
+/**
+ * The newest version: from the update server; when it does not answer, through a 私服 (only a signed latest file).
+ * Remembers where it came from (the version's list and files are then taken from there).
+ */
+export async function fetchLatest(): Promise<Latest | null> {
+  const ch = channel();
+  const real = await getJson<Latest>(`${ch ? `${SERVER}/${ch}` : SERVER}/${LATEST_FILE}`);
+  // (unsigned: every version before 2026-11-28; signed but wrong: not ours)
+  if (real && typeof real.version === 'string' && (real.sig === undefined || await latestOk(real, ch))) { source = { root: SERVER, via: null }; return real; }
+  const got = await throughServers(ch);
+  if (got) { source = got.source; return got.latest; }
+  source = { root: SERVER, via: null };
+  return null;
+}
+
+/**
+ * The 私服 to ask, in order (no repeats, at most SERVERS_ASKED): the one this player is on now (net-peer.ts
+ * netConfig.server, kept across launches), those they have been on (most recent first), their 收藏. None where this
+ * install cannot reach a 私服 (the browser version on https).
+ */
+export async function serversToAsk(): Promise<{ addr: string; name: string }[]> {
+  const [{ netConfig }, ps] = await Promise.all([import('./net-peer'), import('./private-server')]);
+  if (!(await ps.serverSupported())) return [];
+  const out: { addr: string; name: string }[] = [];
+  const put = (addr: string, name: string) => { const a = ps.normAddr(addr); if (a && !out.some(x => x.addr === a)) out.push({ addr: a, name: name || ps.myName(a) }); };
+  if (netConfig.server?.addr) put(netConfig.server.addr, netConfig.server.name);
+  for (const s of ps.myServers()) put(s.addr, s.name);
+  for (const s of ps.favServers()) put(s.addr, s.name);
+  return out.slice(0, SERVERS_ASKED);
+}
+
+async function throughServers(ch: string): Promise<{ latest: Latest; source: Source } | null> {
+  let list: { addr: string; name: string }[] = [];
+  try { list = await serversToAsk(); } catch { return null; }
+  const asked = list.map(s => getJson<Latest>(`http://${s.addr}/u/${ch ? `${ch}/` : ''}${LATEST_FILE}`, SERVER_MS).then(async l => (await latestOk(l, ch) ? l : null)));
+  for (let i = 0; i < list.length; i++) {
+    const l = await asked[i];
+    if (l) return { latest: onlySigned(l), source: { root: `http://${list[i].addr}/u`, via: list[i] } };
+  }
+  return null;
+}
 
 let checked: { at: number; p: Promise<UpdateState> } | null = null;
 /** Whether a newer version is there and how it can be had (asked again after a minute). */
@@ -157,9 +219,9 @@ const NET_TIP = '中國大陸的網路有時連不上，可以換個網路（Wi-
  * are limited, tries that gain some are not: each one brings the end nearer. `moved` follows the bytes (less than
  * zero when some are thrown away). A WebView refusing the Range header takes the whole file each time instead.
  */
-export async function fetchFile(h: string, size: number, moved: (n: number) => void): Promise<Uint8Array | null> {
+export async function fetchFile(h: string, size: number, moved: (n: number) => void, root = SERVER): Promise<Uint8Array | null> {
   const buf = new Uint8Array(size);
-  let url = `${SERVER}/f/${h}`, got = 0, idle = 0, wrong = 0, refused = 0;
+  let url = `${root}/f/${h}`, got = 0, idle = 0, wrong = 0, refused = 0;
   const drop = () => { moved(-got); got = 0; };
   while (idle < 4 && wrong < 2) {
     if (refused >= 2) drop();
@@ -205,7 +267,11 @@ export async function fetchFile(h: string, size: number, moved: (n: number) => v
 export async function applyUpdate(version: string, progress: (done: number, total: number) => void): Promise<void> {
   const s = store();
   if (!s) throw new Error('這個版本不能在遊戲裡更新');
-  const list = async () => { for (let k = 0; k < 3; k++) { const l = await getJson<Manifest>(`${base()}/m/${version}.json`, 30000); if (l) return l; } return null; };
+  // the list from where the latest file came; through a 私服 only a signed one (from ours: signed when it has a `sig`)
+  const from = source, ch = channel();
+  const good = async (l: Manifest | null) => !!l && l.version === version && !!l.files && typeof l.files === 'object'
+    && (from.via || l.sig !== undefined ? await verifySig(manifestText(ch, l), l.sig) : true);
+  const list = async () => { for (let k = 0; k < 3; k++) { const l = await getJson<Manifest>(`${ch ? `${from.root}/${ch}` : from.root}/m/${version}.json`, 30000); if (await good(l)) return l; } return null; };
   const [m, mine] = await Promise.all([list(), installed()]);
   if (!m || !mine) throw new Error(`暫時無法下載更新，請稍後再試\n${NET_TIP}`);
   // The version running now, when it is a downloaded one: its files can be taken over.
@@ -228,7 +294,7 @@ export async function applyUpdate(version: string, progress: (done: number, tota
     const copy = have[p]?.[0] === h;
     const kept = await s.read(`${part}/${p}`);
     if (kept && await hashOf(kept) === h) { if (!copy) moved(size); return; }
-    const data = (copy ? await s.read(`${runningDir}/${p}`) : null) ?? await fetchFile(h, size, moved);
+    const data = (copy ? await s.read(`${runningDir}/${p}`) : null) ?? await fetchFile(h, size, moved, from.root);
     if (!data) throw new Error(`下載更新時網路中斷，再試一次會接著下載\n${NET_TIP}`);
     await s.write(`${part}/${p}`, data);
   };
@@ -277,6 +343,8 @@ const RELOAD_KEY = 'rich4.update.reload';
 // ------------------------------------------------------------------ on screen
 
 const MB = (n: number) => (n / 1e6 < 0.1 ? '0.1' : (n / 1e6).toFixed(1));
+/** Under the update's words when it comes through a 私服 (its name as this player knows it, else its address). */
+const viaLine = () => (source.via ? `\n透過私服「${source.via.name || source.via.addr}」更新` : '');
 
 /** A sheet with buttons (the game's own look); resolves with the button's index. */
 function sheet(parent: HTMLElement, body: string, buttons: string[], notes: string[] = []): { el: HTMLElement; text: HTMLElement; row: HTMLElement; done: Promise<number> } {
@@ -308,16 +376,17 @@ function sheet(parent: HTMLElement, body: string, buttons: string[], notes: stri
 
 /** Downloads with a progress bar; on a failure says so (and the old version keeps running). */
 async function runUpdate(parent: HTMLElement, version: string): Promise<void> {
-  const s = sheet(parent, `正在下載 v${version}…`, []);
+  const via = viaLine();
+  const s = sheet(parent, `正在下載 v${version}…${via}`, []);
   const bar = s.el.querySelector<HTMLElement>('.up-bar')!, fill = bar.querySelector<HTMLElement>('i')!;
   bar.hidden = false;
-  let line = `正在下載 v${version}…`, most = 0, movedAt = Date.now();
+  let line = `正在下載 v${version}…${via}`, most = 0, movedAt = Date.now();
   const show = () => { s.text.textContent = Date.now() - movedAt > SLOW_MS ? `${line}\n下載暫時沒有進度。${NET_TIP}` : line; };
   const watch = setInterval(show, 1000);
   try {
     await applyUpdate(version, (done, total) => {
       fill.style.width = `${total ? Math.round(done / total * 100) : 100}%`;
-      line = total ? `正在下載 v${version}…\n${MB(done)} / ${MB(total)} MB` : `正在更新到 v${version}…`;
+      line = total ? `正在下載 v${version}…\n${MB(done)} / ${MB(total)} MB${via}` : `正在更新到 v${version}…${via}`;
       if (done > most) { most = done; movedAt = Date.now(); }
       show();
     });
@@ -352,7 +421,7 @@ export async function offerOnTitle(parent: HTMLElement): Promise<void> {
   }
   // a party game this device left unfinished (party-net.ts keeps its seat 12 hours): updating now keeps it out of that game
   const away = partyGameLeft() ? '\n\n你還有一局派對模式沒打完：更新後版本不同，就回不到那一局了。' : '';
-  const s = sheet(parent, `有新版本 v${st.version}\n更新只下載有變動的部分，存檔會保留。${away}`, ['更新', '以後再說'], st.notes);
+  const s = sheet(parent, `有新版本 v${st.version}\n更新只下載有變動的部分，存檔會保留。${viaLine()}${away}`, ['更新', '以後再說'], st.notes);
   const i = await s.done; s.el.remove();
   if (i === 0) await runUpdate(parent, st.version);
 }
@@ -379,7 +448,7 @@ export async function partyNeedsUpdate(parent: HTMLElement): Promise<boolean> {
     if (i === 0) openDownloadPage();
     return false;
   }
-  const s = sheet(parent, `派對模式需要最新版本 v${st.version}\n（你的是 v${RUNNING}）更新只下載有變動的部分，存檔會保留。`, ['更新', '返回'], st.notes);
+  const s = sheet(parent, `派對模式需要最新版本 v${st.version}\n（你的是 v${RUNNING}）更新只下載有變動的部分，存檔會保留。${viaLine()}`, ['更新', '返回'], st.notes);
   const i = await s.done; s.el.remove();
   if (i === 0) await runUpdate(parent, st.version);
   return false;

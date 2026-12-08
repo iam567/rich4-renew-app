@@ -1,0 +1,24 @@
+/* 盛世起航: a 紅卡 / 黑卡 used at sea (ss-card.ts) — cn-move's sea card with the goods named on it. Red for dearer, ink for cheaper. */
+.ssc-scene { --tone: #b3261c; --tone2: #7a120c; }
+.ssc-scene.down { --tone: #2b3440; --tone2: #10151c; }
+.ssc-scene .cnm-tag { background: linear-gradient(var(--tone), var(--tone2)); }
+.ssc-top { display: flex; align-items: center; justify-content: center; gap: 22px; margin-top: 10px; }
+.ssc-scene .ssc-pic { position: static; flex: none; height: 150px; width: auto; border-radius: 8px; box-shadow: 0 0 0 2px #f0c860, 0 4px 10px rgba(0, 0, 0, .35); rotate: -4deg; }
+.ssc-say { display: flex; flex-direction: column; align-items: center; }
+.ssc-scene .cnm-head { margin-top: 0; }
+.ssc-scene .cnm-head b { font-size: 32px; color: var(--tone); }
+.ssc-pct { font-family: var(--brush); font-size: 72px; line-height: 1; color: var(--tone); text-shadow: 0 2px 0 rgba(255, 255, 255, .8); }
+.ssc-pct i { font-style: normal; font-size: 40px; margin-left: 2px; }
+.ssc-who { margin-top: 4px; padding: 1px 14px; border-radius: 12px; font-size: 18px; color: #fff; background: var(--tone); }
+.ssc-goods { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 16px; }
+.ssc-goods span { position: relative; display: flex; flex-direction: column; align-items: center; width: 92px; padding: 6px 2px 4px; box-sizing: border-box; border-radius: 12px;
+  background: rgba(255, 255, 255, .7); box-shadow: inset 0 0 0 2px rgba(23, 69, 110, .28); animation: ssc-in .32s both; animation-delay: calc(.35s + var(--i) * .06s); }
+.ssc-scene .ssc-goods img { position: static; width: 56px; height: 56px; object-fit: contain; }
+.ssc-goods b { font-weight: normal; font-size: 18px; line-height: 1.2; color: #23394d; white-space: nowrap; }
+.ssc-goods em { position: absolute; right: 6px; top: 4px; font-style: normal; font-size: 16px; color: var(--tone); }
+.ssc-card.many .ssc-goods { gap: 6px; }
+.ssc-card.many .ssc-goods span { width: 74px; padding: 4px 2px 3px; }
+.ssc-scene .ssc-card.many .ssc-goods img { width: 40px; height: 40px; }
+.ssc-card.many .ssc-goods b { font-size: 15px; }
+.ssc-foot { margin-top: 14px; font-size: 19px; line-height: 1.4; color: #2a3a48; text-wrap: balance; }
+@keyframes ssc-in { from { opacity: 0; transform: translateY(10px) scale(.8); } to { opacity: 1; transform: none; } }

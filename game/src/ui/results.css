@@ -255,3 +255,10 @@
 .rs-cover.combo .rs-pane[data-pane=rank], .rs-cover.combo .rs-pane[data-pane=stats] { display: block; }
 .rs-cover.combo .rs-pane[data-pane=stats] { padding-top: 4px; border-top: 2px dashed rgba(255, 255, 255, .25); }
 .rs-cover.combo .rs-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+/* 協同作戰 (results.ts defaultHero): both sides' 總資產 under the line, the winning side lit */
+.rs-coop { display: flex; flex-wrap: wrap; gap: 4px 6px; margin-top: 4px; font-size: max(9.5px, calc(13px * var(--k))); }
+.rs-coop span { padding: 1px 9px; border-radius: 999px; font-weight: 800; color: #fff; white-space: nowrap; opacity: .75; }
+.rs-coop span.h { background: #2f74d8; }
+.rs-coop span.c { background: #d8432f; }
+.rs-coop span.win { opacity: 1; box-shadow: 0 0 0 2px #ffe14a; }
+.rs-cover.short .rs-coop { justify-content: center; }

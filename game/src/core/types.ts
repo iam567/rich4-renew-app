@@ -36,8 +36,22 @@ export interface GameSettings {
    * the effect's lines and amounts stay the game's, the user: 「效果不改，只改字兒」). None: the original decks.
    */
   deck?: { news: string[]; fate: string[]; words?: Record<string, string> };
+  /**
+   * 自訂規則 (the user 2026-11-28: 「不出現就是整個遊戲裡面就都沒有這個卡。電腦玩家都一樣，聯機也一起做」): what never appears in
+   * this game, for everyone — `cards` and `tools` by id (no pool, no shop, no gift, no lab), `objs` the road's objects by
+   * type (modules/objects.ts OBJ: the gods, 惡犬, 禮物 13, 寶箱 14), `stocks` by slot (not on the market, its company's
+   * tile a blank square). Core/game.ts banned(); compat 'custom-ban'. None: all as ever.
+   */
+  ban?: { cards?: number[]; tools?: number[]; objs?: number[]; stocks?: number[]; fac?: FacilityOff[] };
   /** 派對模式's 途中加入 (the user 2026-11-03): players may join the game going on, each taking a computer's seat. */
   dropIn?: boolean;
+  /**
+   * 派對模式's 協同作戰 (the user 2026-11-28, docs/rules/22 §協同作戰): every human player one side, every computer the
+   * other — no toll or fee between teammates, no harmful card or tool on one, a teammate short of money may be saved
+   * (資金贈予), a side wins when the other is all bankrupt (at the day limit / money target: the richer side). Core/game.ts
+   * coop, teammates; compat 'coop'. Not 即時制, 大富豪模式 nor 大富翁城. None: 普通作戰, as every game before.
+   */
+  coop?: true;
   /** 派對模式's 追加玩法 turned off by the host (ui/party-net.ts EXTRAS; none: all on, as every game before): no 槓桿, no 乞丐, no 破產清算. */
   noLeverage?: boolean;
   noBeggar?: boolean;
@@ -52,6 +66,12 @@ export interface GameSettings {
   monthTasks?: 0 | 1 | 2 | 3;
   /** 自建地圖's own rules (the map's maker switches them on, ui/maker/rules.ts; none: the game's as ever). */
   mapRules?: MapSwitches;
+  /**
+   * 自建地圖's 大型用地 (the user 2026-12-07: 「大型用地…讓用戶自己去選擇建什麼…挑五個」「原版的基礎上加一些賭場小遊戲」): the five
+   * buildings its large plots may carry, facility types out of the original five (0–4) and 大富翁城's five halls (5–9),
+   * chosen by the map's maker (ui/maker/plots.ts; core/plots.ts PlotRules). None: the original five.
+   */
+  plots?: number[];
   /** An official map in the editor's format with rules of its own (core/game.ts RULE_SETS): 'changan' (長安, core/changan.ts). */
   ruleSet?: string;
   /**
@@ -76,6 +96,9 @@ export interface GameSettings {
   /** (this phone has built it: party.ts, never sent) */
   libReady?: boolean;
 }
+
+/** 自訂規則's 設施 (the user 2026-11-28): the 自建地圖 switches a game may turn on for itself (Game.facOff). */
+export type FacilityOff = 'noStocks' | 'noShop' | 'noLoans' | 'bankHoliday' | 'noBlackMarket';
 
 /** 自建地圖's rule switches (the user 2026-11-12: a map's maker chooses its rules). */
 export interface MapSwitches {
@@ -218,7 +241,7 @@ export interface StockOrder {
 
 /** Questions the engine asks a human player; computer players are answered by the AI rules. */
 export type Ask =
-  | { t: 'turn'; p: number; maxDice: number; canUseCard: boolean; canUseTool: boolean }
+  | { t: 'turn'; p: number; maxDice: number; canUseCard: boolean; canUseTool: boolean; /** 盛世起航: the sail's 全速前進 switch is offered */ fullSpeed?: boolean }
   /** 派對模式: a human on 托管 at the start of their turn: 1 (取消托管) plays this turn by hand, anything else lets the computer. */
   | { t: 'auto-turn'; p: number }
   /** 派對模式's 途中加入: a computer's seat at its turn — `{ nick }` a player who joined takes it over, 0 it stays the computer's. */
@@ -269,7 +292,7 @@ export type Ask =
    * player's screen may be picked (the original's viewport pick buffer, 05 §2.6); otherwise anywhere (missiles).
    * `plot`: the choices are lots / facilities, picked on the building (each node stands for the plot it borders).
    */
-  | { t: 'pick-node'; p: number; title: string; nodes: number[]; cancellable: boolean; onScreen?: boolean; plot?: boolean }
+  | { t: 'pick-node'; p: number; title: string; nodes: number[]; cancellable: boolean; onScreen?: boolean; plot?: boolean; /** the choices lie far apart (盛世起航's 船商渡口: ports seas away): the map is shown as small as it goes meanwhile */ wide?: boolean }
   /** 大富豪模式: a square of another city, tapped on that city's map (the city viewer): 洲際飛彈's target. 0: none. */
   | { t: 'pick-city-node'; p: number; title: string; city: number; nodes: number[]; cancellable: boolean }
   /**
@@ -292,7 +315,9 @@ export type Ask =
 export interface TravelOption { map: number; mapId: number; name: string; price: number; affordable: boolean; owned: number; rivals: number; landIndex?: number }
 
 /** Turn menu answer: throw the dice, or open one of the pre-departure actions. */
-export type TurnAnswer = { dice: number } | { action: 'card' | 'tool' | 'stock' | 'trade' | 'surrender' | 'autopilot' };
+export type TurnAnswer = { dice: number; /** 盛世起航's 全速前進 switch was on */ full?: boolean } | { action: 'card' | 'tool' | 'stock' | 'trade' | 'surrender' | 'autopilot' }
+  /** 盛世起航's chart: the port to sail straight for ('' : the navigation off) */
+  | { action: 'nav'; to: string };
 
 export type Answer =
   | undefined
@@ -308,10 +333,20 @@ export type Answer =
   | { nick?: string }
   /** 派對模式's 等待中下單 (the 'orders' question). */
   | StockOrder[]
+  /** The same with a 投票結算 that passed (core/game.ts settleVoted): `id` the vote's. */
+  | SettleAnswer
   | { buy: number }
   | { buy: 'card' | 'tool'; index: number }
   | { sell: 'card'; index: number }
   | { sell: 'tool'; id: number };
+
+/** 協同作戰's two sides (GameSettings.coop): the human players, the computers. */
+export type CoopSide = 'human' | 'cpu';
+
+/** 派對模式's 投票結算 (issue #147): end now, or in SETTLE_DAYS days, ranked by 總資產. */
+export type SettleOpt = 'now' | 'days';
+/** The 'orders' answer carrying a 投票結算 that passed. */
+export interface SettleAnswer { orders: StockOrder[]; settle: SettleOpt; id: number }
 
 /** Things that happened, in order, for the screen to show. */
 export type GameEvent =
@@ -322,7 +357,7 @@ export type GameEvent =
   /** An actor other than a player (NPC 4-7, robot doll 8) stepped. */
   | { t: 'actor-step'; actor: number; from: number; to: number; dir: number }
   | { t: 'teleport'; p: number; node: number }
-  | { t: 'say'; p?: number; text: string; log?: string }
+  | { t: 'say'; p?: number; text: string; log?: string; /** told to nobody on the map: for the log and 盛世起航's 航海紀要 only */ quiet?: boolean }
   | { t: 'buy'; p: number; kind: 'land' | 'facility'; id: number; price: number }
   | { t: 'build'; p: number; kind: 'land' | 'facility'; id: number; level: number; cost: number }
   /** `quiet`: the original moves the money without a message box of its own (its notice came before). `owed`: 挑戰模式, the
@@ -332,7 +367,8 @@ export type GameEvent =
   | { t: 'bank'; p: number }
   | { t: 'bankrupt'; p: number }
   | { t: 'day'; date: PackedDate; newMonth: boolean }
-  | { t: 'gameover'; winner: number; code: number }
+  /** `side`: 協同作戰 (GameSettings.coop) — the side that won, the humans together or the computers. */
+  | { t: 'gameover'; winner: number; code: number; side?: CoopSide }
   /** Presentation-only effect (card used, god appears, explosion …); kind names come from the modules. */
   | { t: 'fx'; kind: string; p?: number; node?: number; target?: number; data?: Record<string, unknown> }
   /** Board state changed outside the usual events; redraw. */

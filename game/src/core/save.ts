@@ -32,6 +32,8 @@ export interface SaveData {
     diceTotal: number; lotteryPool: number; rng: number; rngSalt?: number;
     /** 即時制: the clock (ms) when saved; a loaded game goes on from there (its turns start anew). */
     rtNow?: number;
+    /** 派對模式's 投票結算 「10 天後」: the day the game ends on (Game.settleDay). */
+    settleDay?: number;
   };
   modules: Record<string, Record<string, unknown>>;
   /** The statistics ledger (core/stats.ts), when the game kept one; older saves have none. */
@@ -68,6 +70,7 @@ export function saveGame(g: Game): SaveData {
       current: g.current, diceTotal: g.diceTotal, lotteryPool: g.lotteryPool, rng: g.rng.seed,
       ...(g.rngSalt ? { rngSalt: g.rngSalt } : {}),
       ...(g.rtNow ? { rtNow: g.rtNow } : {}),
+      ...(g.settleDay ? { settleDay: g.settleDay } : {}),
     },
     modules,
     ...(g.stats ? { stats: g.stats.save() } : {}),
@@ -134,6 +137,7 @@ export function loadGame(s: SaveData, map?: Board): Game {
   g.rng.reseed(s.game.rng);
   g.rngSalt = s.game.rngSalt ?? 0;
   g.rtNow = s.game.rtNow ?? 0;
+  g.settleDay = s.game.settleDay ?? 0;
   for (const name of MODULES) Object.assign(g[name] as unknown as object, plain(s.modules[name] ?? {}));
   repairCardPool(g);
   g.forks.afterLoad(s.modules.forks);

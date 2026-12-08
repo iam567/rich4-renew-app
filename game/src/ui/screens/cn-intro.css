@@ -84,3 +84,54 @@ main.game.theme-cn .stage canvas.board { transition: transform .6s ease-out; }
 .ci-qingming .ci-say { border-color: #1f4a48; }
 .ci-qingming .ci-paint { border-top-color: #1f4a48; border-bottom-color: #1f4a48; }
 .ci-qingming .ci-year b { color: #1f4a48; }
+/* 盛世起航's (SETS.nanjing): the same hand, the sea's deep blue for the Song's ink-teal */
+.ci-nanjing .ci-name-big { font-family: "LXGW WenKai TC", "Kaiti TC", "STKaiti", serif; font-weight: 400; font-size: clamp(52px, 14vmin, 128px);
+  text-shadow: 0 4px 0 #0c2340, 0 0 24px rgba(255, 190, 80, .9), 0 0 6px #000; }
+.ci-nanjing .ci-sub { font-family: "LXGW WenKai TC", "Kaiti TC", serif; font-weight: 400; letter-spacing: .18em; white-space: nowrap;
+  background: linear-gradient(#1c4470, #0c2340); border-color: #e0b24a; box-shadow: 0 0 0 2px #08182c, 0 6px 12px rgba(0, 0, 0, .5); }
+.ci-nanjing .ci-silk { border-color: #1c4470; }
+.ci-nanjing .ci-say { border-color: #1c4470; }
+.ci-nanjing .ci-paint { border-top-color: #1c4470; border-bottom-color: #1c4470; }
+.ci-nanjing .ci-year b { color: #1c4470; }
+.ci-nanjing { --ci-edge: #1c4470; }
+
+/* An upright phone, more than four players (.ci-grid): two columns, each line beside its fan — round the whirl the
+   fans and their lines would cover one another. .ci-l / .ci-r: the column; .ci-m: the odd last one, in the middle. */
+.game.portrait .ci-grid .ci-silk { left: -30px; top: -30px; width: 60px; height: 60px; border-width: 3px; }
+.game.portrait .ci-grid .ci-handle { left: -3px; top: 28px; width: 6px; height: 18px; }
+.game.portrait .ci-grid .ci-name { left: -50px; top: -47px; width: 100px; font-size: 11px; }
+.game.portrait .ci-grid .ci-say { left: 38px; top: -22px; width: calc(50vw - 88px); font-size: 11px; padding: 4px 6px; }
+.game.portrait .ci-grid .ci-r .ci-say { left: auto; right: 38px; }
+.game.portrait .ci-grid .ci-l { --fx: calc(-50vw + 44px); }
+.game.portrait .ci-grid .ci-r { --fx: calc(50vw - 44px); }
+.game.portrait .ci-grid .ci-m { --fx: calc(-25vw + 40px); }
+.game.portrait .ci-grid .ci-fan.on { transform: translate(var(--fx), calc(var(--gy) * min(17vh, 140px) + 24px)); }
+
+/* An upright phone with a tall painting (.ci-tall, SETS.*.tall): a hanging scroll unrolled downward between two rods,
+   the ink staying behind it (the board round a narrow strip of painting looked unfinished). */
+.ci-tall .ci-scroll { top: 53%; width: min(86vw, 56vh); aspect-ratio: 2 / 3; }   /* (a little low: clear of the year's slip) */
+.ci-tall .ci-paint { clip-path: inset(50% 0 50% 0); border-top-width: 0; border-bottom-width: 0;
+  border-left: 8px solid var(--ci-edge, #7a1a10); border-right: 8px solid var(--ci-edge, #7a1a10); }
+.ci-tall .ci-rod { left: -14px; right: -14px; width: auto; top: calc(50% - 11px); bottom: auto; height: 22px; background: linear-gradient(#3a1a08, #8a5428 45%, #3a1a08); }
+.ci-tall .ci-rod::before, .ci-tall .ci-rod::after { top: -4px; bottom: auto; width: 16px; height: 30px; background: linear-gradient(90deg, #ffe08a, #b07818); }
+.ci-tall .ci-rod::before { left: -6px; }
+.ci-tall .ci-rod::after { left: auto; right: -6px; }
+.cn-intro.p3.ci-tall .ci-rod { transition: top calc(1.3s * var(--k)) cubic-bezier(.3, .7, .3, 1); }
+.cn-intro.p3.ci-tall .ci-rod.l { left: -14px; top: -11px; }
+.cn-intro.p3.ci-tall .ci-rod.r { left: -14px; top: calc(100% - 11px); }
+.cn-intro.p3.ci-tall .ci-ink { opacity: .92; }
+.ci-tall .ci-title { top: 26%; }
+.ci-tall .ci-sub { font-size: min(15px, 3.6vw); letter-spacing: .1em; padding: 5px 12px; }
+
+/* the last card of 盛世起航's opening (IntroSet.goal, the user 2026-12-07): 「大航海時代，開始了！」 and what the voyage is for */
+.ci-goal { position: absolute; left: 50%; top: 54%; width: min(86vw, 640px); transform: translate(-50%, -50%) scale(.9); opacity: 0; pointer-events: none; display: flex; flex-direction: column; align-items: center; gap: 10px;
+  padding: 20px 26px 22px; border: 2px solid #e0b24a; border-radius: 16px; background: linear-gradient(rgba(16, 44, 82, .96), rgba(8, 24, 48, .97)); box-shadow: 0 0 0 3px #08182c, 0 14px 30px rgba(0, 0, 0, .6); color: #fff1c8; }
+.cn-intro.p5 .ci-goal { opacity: 1; transform: translate(-50%, -50%) scale(1); pointer-events: auto; transition: transform .45s cubic-bezier(.2, 1.3, .4, 1), opacity .35s; }
+.cn-intro.p5 .ci-title { top: 16%; transform: translate(-50%, -50%) scale(.5); transition: top .45s, transform .45s; }
+.cn-intro.p5 .ci-fans, .cn-intro.p5 .ci-skip { opacity: 0; transition: opacity .3s; }
+.ci-goal-h { font-family: "LXGW WenKai TC", "Kaiti TC", "STKaiti", serif; font-size: clamp(24px, 5.4vmin, 40px); letter-spacing: .12em; color: #ffd76a; text-shadow: 0 2px 0 #08182c; }
+.ci-goal-l { display: flex; align-items: flex-start; gap: 10px; width: 100%; font-size: clamp(14px, 3vmin, 19px); line-height: 1.45; text-align: left; text-wrap: balance; }
+.ci-goal-l i { flex: none; width: 1.5em; height: 1.5em; line-height: 1.5em; text-align: center; font-style: normal; font-weight: 800; color: #0c2340; background: #ffd76a; border-radius: 50%; }
+.ci-goal-go { margin-top: 8px; padding: 9px 34px; font: inherit; font-size: clamp(16px, 3.4vmin, 21px); font-weight: 800; letter-spacing: .2em; color: #4a1c00; cursor: pointer;
+  border: 0; border-radius: 999px; background: linear-gradient(#fff3b0, #ffc93a); box-shadow: 0 4px 0 #b97a00, 0 8px 14px rgba(0, 0, 0, .4); }
+.ci-tall.p5 .ci-title { top: 12%; }

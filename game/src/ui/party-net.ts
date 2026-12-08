@@ -18,17 +18,21 @@
  * room and every phone looking at the list connects to it, and when it goes another one takes the id over and the
  * rooms announce themselves again.
  */
-import type { GameSettings, StockOrder } from '../core/types';
+import type { GameSettings, SettleAnswer, SettleOpt, StockOrder } from '../core/types';
 import { LEVERAGE } from '../core/modules/stocks';
 import { LOCAL_DOING } from './party-doing';
 import { cleanCc } from './region-flag';
 import { deviceId } from './party-presence';
 import { FINALE_MAP } from '../core/casino-rules';
+import { NANJING_MAP } from '../core/shengshi-city';
 import { RT_LENGTHS, rtMapOk } from '../core/realtime';
 import { directLine, freshId, netConfig, openNet, refusalWhy, type NetConn, type NetPeer } from './net-peer';
 import { claimRoomCode } from './private-server';
 import { gameEnd, postChat, reportCtx, reportParty } from './party-report';
 import { CHARACTERS } from '../core/characters';
+import { cleanCustom, customBan, customCount, type CustomRules } from './custom-rules';
+import { Rng } from '../core/rng';
+import { ruleOn } from '../core/compat';
 import { hostMismatch, levelNote, partyVersion, refuseGuest, refuseLate, roomLevel, statsByVersion, verKey, verOf } from './party-version';
 
 /** This app's version in 派對模式 (party-version.ts; null only when a dev test plays an old phone). */
@@ -89,6 +93,8 @@ export interface RoomInfo {
   nowatch?: boolean;
   /** 即時制 (測試版): a tag in the list. */
   rt?: boolean;
+  /** 協同作戰 (coopOk): a tag in the list. */
+  co?: boolean;
 }
 /** The title button's figures (the user 2026-10-20): 私享 rooms open now, and people waiting for partners (the players
  * in shared rooms not started, plus those looking at 「尋找夥伴」). */
@@ -151,6 +157,43 @@ export interface PartyRules {
    * room before it, and their tests, are as they were). A room with an older phone plays 原版 (compat 'pace').
    */
   pace?: number;
+  /** 自訂規則 (ui/custom-rules.ts, the user 2026-11-28: 「單機聯機都可以做」): what the game goes without; none: all. */
+  custom?: CustomRules;
+  /**
+   * 協同作戰 (the user 2026-11-28: 「2個玩家對6個電腦，或者1個玩家對3個電腦…反正最大8個人」): how many computers play against
+   * all the players together, 1..COOP_MAX (at most ROOM_MAX − players when the game starts); none: 普通作戰, as before.
+   * Not in 即時制, on 大富翁城, nor with a phone without it in the room (coopWhy); the game's GameSettings.coop.
+   */
+  coop?: number;
+}
+/**
+ * 盛世起航 in a room (the user 2026-12-08: 「盛世起航 需要做派對模式和即時制模式的」): as alone — ships only, no land or day
+ * limit, no money target, no 挑戰模式 (main.ts's new game); and no 協同作戰, no 乞丐, no 破產清算 (the sea has its own debt:
+ * core/shengshi.ts raise).
+ */
+export const seaMap = (map: string | number): boolean => Number(map) === NANJING_MAP;
+const SEA_RULES = { traffic: 0, landLimitIndex: 0, daysLimitIndex: 0, victoryIndex: 0, noBeggar: true, noLiquidate: true } as const;
+/** 追加玩法 that mean nothing at sea (EXTRAS' bits: 乞丐復活, 破產清算). */
+export const SEA_NO_EXTRAS = 2 | 4;
+/** 協同作戰's computers at most (with one player: seven). */
+export const COOP_MAX = 7;
+/**
+ * Why the room cannot play 協同作戰 now ('' it can): 即時制, 大富翁城, a phone without it, or no seat left for a computer.
+ * `level`: the room's (party-version.ts roomLevel); `rt`: the room plays 即時制.
+ */
+export function coopWhy(map: string, members: number, level: string | undefined, rt: boolean): string {
+  if (rt) return '即時制不能協同作戰';
+  if (Number(map) === FINALE_MAP) return '大富翁城不能協同作戰';
+  if (seaMap(map)) return '盛世起航不能協同作戰';
+  if (!ruleOn(level, 'coop')) return '房間裡有手機的版本較舊，不能協同作戰';
+  if (members >= ROOM_MAX) return `已經 ${ROOM_MAX} 位玩家，沒有位子給電腦`;
+  return '';
+}
+/** 協同作戰's computers in this room now (0: 普通作戰, or it cannot play it). */
+export function coopCpus(r: Pick<Room, 'rules' | 'map' | 'members'>): number {
+  const n = r.rules.coop ?? 0;
+  if (!n || coopWhy(r.map, r.members.length, roomLevel(r.members.map(m => m.ver)), !!r.rules.realtime && rtMapOk(Number(r.map)))) return 0;
+  return Math.max(1, Math.min(n, ROOM_MAX - r.members.length));
 }
 /** 追加玩法's switches: the bit, the name on the room screen, and the game setting that turns it off. */
 export const EXTRAS = [
@@ -172,16 +215,29 @@ export const DEFAULT_RULES: Readonly<PartyRules> = { fundIndex: 1, traffic: 0, l
 /** Rules as kept: each a whole number in its range, else the default. */
 export function cleanRules(r: unknown): PartyRules {
   const o = (r ?? {}) as Record<string, unknown>;
-  const at = (k: Exclude<keyof PartyRules, 'pace'>, n: number) => { const v = o[k]; return Number.isInteger(v) && (v as number) >= 0 && (v as number) < n ? v as number : DEFAULT_RULES[k]; };
-  return { fundIndex: at('fundIndex', 6), traffic: at('traffic', 3) as 0 | 1 | 2, landLimitIndex: at('landLimitIndex', 6), daysLimitIndex: at('daysLimitIndex', 6), victoryIndex: at('victoryIndex', 6), challenge: at('challenge', PARTY_CHALLENGE.length), maxPing: at('maxPing', PING_LIMITS.length), turnSec: at('turnSec', TURN_SECONDS.length), aiLevel: at('aiLevel', AI_LEVELS.length), dropIn: at('dropIn', 2), realtime: at('realtime', 2), rtLen: at('rtLen', RT_LENGTHS.length), extras: at('extras', ALL_EXTRAS + 1), ...(o.pace === 0 || o.pace === 2 ? { pace: o.pace } : {}) };
+  const at = (k: Exclude<keyof PartyRules, 'pace' | 'custom' | 'coop'>, n: number) => { const v = o[k]; return Number.isInteger(v) && (v as number) >= 0 && (v as number) < n ? v as number : DEFAULT_RULES[k]; };
+  // 協同作戰 has no 途中加入 (a joiner taking a computer's seat would change sides): the one turns the other off
+  const coop = Number.isInteger(o.coop) && (o.coop as number) >= 1 && (o.coop as number) <= COOP_MAX ? { coop: o.coop as number } : {};
+  return { fundIndex: at('fundIndex', 6), traffic: at('traffic', 3) as 0 | 1 | 2, landLimitIndex: at('landLimitIndex', 6), daysLimitIndex: at('daysLimitIndex', 6), victoryIndex: at('victoryIndex', 6), challenge: at('challenge', PARTY_CHALLENGE.length), maxPing: at('maxPing', PING_LIMITS.length), turnSec: at('turnSec', TURN_SECONDS.length), aiLevel: at('aiLevel', AI_LEVELS.length), dropIn: coop.coop ? 0 : at('dropIn', 2), realtime: at('realtime', 2), rtLen: at('rtLen', RT_LENGTHS.length), extras: at('extras', ALL_EXTRAS + 1), ...(o.pace === 0 || o.pace === 2 ? { pace: o.pace } : {}), ...coop, ...(o.custom ? (c => (customCount(c) ? { custom: c } : {}))(cleanCustom(o.custom)) : {}) };
 }
 /** Host: the room's next game on `map` (換地圖): the same seats and rules, a new seed; `players` as they are now. */
 export function nextGameMsg(r: Room, players: GameSettings['players'], map: number, seed: number): StartMsg | null {
   const st = r.started;
   if (!st) return null;
-  const { monthTasks, ...settings } = st.settings;
+  const { monthTasks, ban, coop, ...settings } = st.settings;
   void monthTasks;
-  return { settings: { ...settings, mapId: map, players, seed, ...(r.rules.challenge && map !== FINALE_MAP ? { monthTasks: r.rules.challenge as 1 | 2 | 3 } : {}) }, seats: st.seats };
+  // to the sea: its fixed rules; back from it: the room's own again
+  const sea = seaMap(map), was = seaMap(st.settings.mapId);
+  if (was && !sea) {
+    const { traffic, landLimitIndex, daysLimitIndex, victoryIndex, extras } = r.rules;
+    Object.assign(settings, { traffic, landLimitIndex, ...(settings.realtime ? {} : { daysLimitIndex, victoryIndex }) });
+    for (const x of EXTRAS) if (x.bit & SEA_NO_EXTRAS) { if (extras & x.bit) delete (settings as Record<string, unknown>)[x.off]; else (settings as Record<string, unknown>)[x.off] = true; }
+  }
+  if (sea) Object.assign(settings, SEA_RULES);
+  // 協同作戰 goes on (the same seats: the players and the computers), but not to 大富翁城
+  // 自訂規則 go on to the next map, but its stocks are another map's (by slot): those are dropped
+  const keep = ban && map !== st.settings.mapId ? (({ stocks: _s, ...rest }) => (Object.values(rest).some(l => l?.length) ? rest : undefined))(ban) : ban;
+  return { settings: { ...settings, ...(keep ? { ban: keep } : {}), ...(coop && map !== FINALE_MAP && !sea ? { coop } : {}), mapId: map, players, seed, ...(r.rules.challenge && map !== FINALE_MAP && !sea ? { monthTasks: r.rules.challenge as 1 | 2 | 3 } : {}) }, seats: st.seats };
 }
 /** What the host sends when the game starts. */
 export interface StartMsg { settings: import('../core/types').GameSettings; seats: Record<string, number> }
@@ -194,17 +250,26 @@ const level = (r: Room) => { const l = roomLevel(r.members.map(m => m.ver)); ret
 
 export function startMsg(r: Room, fill: number, startDate: number, seed: number): StartMsg {
   const used = new Set(r.members.map(m => m.character));
-  const cpus = fill ? [0, 4, 3, 1, 2, 5, 6, 7, 8, 10, 11, 9].filter(c => !used.has(c)).slice(0, Math.max(0, fill - r.members.length)) : [];
+  // the computers' characters drawn at random from those left (issue #149: in a fixed order 金貝貝, 糖糖, 烏咪 and
+  // 小丹尼 never came); from the game's seed, so every phone and a replay get the same ones
+  const pool = [0, 4, 3, 1, 2, 5, 6, 7, 8, 10, 11, 9].filter(c => !used.has(c)), pick = new Rng((seed ^ 0x2c1b3c6d) >>> 0);
+  for (let i = pool.length - 1; i > 0; i--) { const j = pick.below(i + 1); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+  // 協同作戰: the room's number of computers (coopCpus), whatever `fill` says
+  const co = coopCpus(r);
+  const cpus = co ? pool.slice(0, co) : fill ? pool.slice(0, Math.max(0, fill - r.members.length)) : [];
   const players = [...r.members.map(m => ({ character: m.character, human: true, ...(m.nick ? { nick: m.nick } : {}) })), ...cpus.map(c => ({ character: c, human: false }))];
   // 挑戰模式 is the task cards and 獎勵卡 (docs/rules/30; never 大富翁城); the limits are the room's, not the game's.
-  const { challenge, maxPing, turnSec, aiLevel, dropIn, realtime, rtLen, extras, pace, ...rules } = r.rules;
+  const { challenge, maxPing, turnSec, aiLevel, dropIn, realtime, rtLen, extras, pace, custom, coop, ...rules } = r.rules;
+  void coop;
+  const ban = custom ? customBan(custom) : undefined;
   const off = Object.fromEntries(EXTRAS.filter(x => !(extras & x.bit)).map(x => [x.off, true]));
   void maxPing; void turnSec;
   // 即時制 (docs/rules/31): standard maps only; no 挑戰模式, no 途中加入, no day or money target
   const rt = realtime && rtMapOk(Number(r.map));
-  const tasks = challenge && !rt && Number(r.map) !== FINALE_MAP ? { monthTasks: challenge as 1 | 2 | 3 } : {};
+  const sea = seaMap(r.map);
+  const tasks = challenge && !rt && Number(r.map) !== FINALE_MAP && !sea ? { monthTasks: challenge as 1 | 2 | 3 } : {};
   return { settings: { mapId: Number(r.map), players, ...rules, ...(rt ? { daysLimitIndex: 0, victoryIndex: 0, realtime: { length: RT_LENGTHS[rtLen] * 60_000 } } : {}),
-    aiLevel: aiLevel as 0 | 1 | 2 | 3, ...(pace === 0 || pace === 2 ? { pace: pace as 0 | 2 } : {}), ...tasks, ...(dropIn && !rt ? { dropIn: true } : {}), ...off, ...level(r), startDate, seed, party: true }, seats: Object.fromEntries(r.members.map((m, i) => [m.id, i])) };
+    aiLevel: aiLevel as 0 | 1 | 2 | 3, ...(pace === 0 || pace === 2 ? { pace: pace as 0 | 2 } : {}), ...tasks, ...(dropIn && !rt && !co ? { dropIn: true } : {}), ...(co ? { coop: true as const } : {}), ...off, ...(sea ? SEA_RULES : {}), ...(ban ? { ban } : {}), ...level(r), startDate, seed, party: true }, seats: Object.fromEntries(r.members.map((m, i) => [m.id, i])) };
 }
 
 type Msg =
@@ -247,6 +312,10 @@ type Msg =
   | { t: 'mapask'; map: number; keep: boolean }
   | { t: 'mapyes'; yes: boolean }
   | { t: 'mapvote'; vote: MapVote | null }
+  /** 投票結算 (issue #147): a player proposes it, a player answers (to the host); the vote, and what came of it (the host to everyone). */
+  | { t: 'setask'; opt: SettleOpt }
+  | { t: 'setyes'; id: number; yes: boolean }
+  | { t: 'setvote'; vote: SettleVote | null; ms?: number; due?: SettleDue | null; failed?: { by: string; id: number }; g?: number }
   | { t: 'log'; from: number; answers: [unknown, boolean][]; total: number }
   | { t: 'digest'; seq: number; h: number; g?: number }
   | { t: 'chat'; line: ChatLine }
@@ -262,6 +331,14 @@ type Msg =
 
 /** 換地圖 (the user 2026-11-04): `keep` the money goes along, else everything starts again; `yes` who agreed, of `need` phones. */
 export interface MapVote { map: number; keep: boolean; by: string; yes: string[]; need: number }
+
+/**
+ * 投票結算 (issue #147): `opt` now or in 10 days, `yes` / `no` who answered, of `need` players (the proposer agrees);
+ * `until` this phone's clock when it closes.
+ */
+export interface SettleVote { id: number; opt: SettleOpt; by: string; yes: string[]; no: string[]; need: number; until: number }
+/** A 投票結算 that passed, waiting for the host's next 'orders' answer to carry it into the game. */
+export interface SettleDue { id: number; opt: SettleOpt }
 
 /** One player's connection (the 延遲 panel): round trip to the host in ms (null: not measured yet / gone), which way. */
 export interface NetRow { id: string; rtt: number | null; via: 'vps' | 'p2p' | 'host'; away?: boolean }
@@ -501,7 +578,7 @@ export class Room {
   onClose: () => void = () => {};
   /** 途中加入: the computers' seats nobody has taken yet. */
   freeSeats(): number[] {
-    if (!this.started || !this.rules.dropIn || !this.allowTake) return [];
+    if (!this.started || !this.rules.dropIn || this.started.settings.coop || !this.allowTake) return [];
     const taken = new Set(Object.values(this.started.seats));
     return this.started.settings.players.map((_, i) => i).filter(i => !taken.has(i) && this.seatOpen(i));
   }
@@ -610,6 +687,8 @@ export class Room {
     peer.on('error', e => { if (!this.closed && this.host && (e as { type?: string }).type === 'unavailable-id') void this.demote(); });
     for (const w of this.hostWaiters.splice(0)) w();
     for (const w of this.connWaiters.splice(0)) w();
+    // a 投票結算 the old host was counting is gone with it (one that passed is kept: settleDue)
+    if (this.settleVote) { this.settleVote = null; this.onSettleVote(); }
     this.remember();
   }
 
@@ -889,6 +968,10 @@ export class Room {
         this.proposeMap(m.map, m.keep, c.peer);
       } else if (m.t === 'mapyes') {
         this.voteMap(m.yes, c.peer);
+      } else if (m.t === 'setask') {
+        this.proposeSettle(m.opt, c.peer);
+      } else if (m.t === 'setyes') {
+        this.voteSettle(m.yes, c.peer, m.id);
       } else if (m.t === 'rtin') {
         if ((m.g ?? 0) === this.gen) this.onRtInput(c.peer, m.in);
       } else if (m.t === 'ans') {
@@ -934,7 +1017,11 @@ export class Room {
     if (text && text !== this.levelSaid) this.heard({ from: '', name: '系統', character: -1, text, at: Date.now() });
     this.levelSaid = text;
   }
-  setMap(map: string) { this.map = map; this.lobbyChanged(); }
+  setMap(map: string) {
+    // 自訂規則's stocks are the old map's (each map names its own): another map starts with all of them
+    if (map !== this.map && this.rules.custom?.stocks.length) this.rules = cleanRules({ ...this.rules, custom: { ...this.rules.custom, stocks: [] } });
+    this.map = map; this.lobbyChanged();
+  }
   /** Host, before the game: changes the rules; everyone sees them. */
   setRules(rules: Partial<PartyRules>) {
     if (!this.host || this.started) return;
@@ -980,6 +1067,7 @@ export class Room {
     else if (m.t === 'ans') { if ((m.g ?? 0) === this.gen) this.record(m.seq, m.u ? undefined : m.v, false); }
     else if (m.t === 'restart') this.restarted(m.start, m.gen);
     else if (m.t === 'mapvote') { this.mapVote = m.vote; this.onMapVote(); }
+    else if (m.t === 'setvote') { if ((m.g ?? 0) === this.gen) this.heardSettle(m); }
     else if (m.t === 'log') {
       m.answers.forEach(([v, u], k) => this.record(m.from + k, u ? undefined : v, false));
       // This phone has answers the (new) host lacks: send them on.
@@ -1100,6 +1188,8 @@ export class Room {
     this.heardList.clear();
     this.filledTo.clear();
     this.mapVote = null;
+    clearTimeout(this.settleTimer);
+    this.settleVote = null; this.settleDue = null; this.settleDone = 0;
     this.map = String(s.settings.mapId);
     this.started = s;
     this.mine = new Set(Object.entries(s.seats).filter(([id]) => id === this.myId).map(([, seat]) => seat));
@@ -1353,6 +1443,111 @@ export class Room {
     this.onCheer(kind, name, player);
   }
 
+  // ---------------------------------------------------------------- 投票結算 (issue #147)
+
+  /** The vote going on (every phone). */
+  settleVote: SettleVote | null = null;
+  /** A vote that passed, not yet in the game: the host's next 'orders' answer carries it (every phone keeps it, for a new host). */
+  settleDue: SettleDue | null = null;
+  /** The newest vote the game took in (an older one heard late is not taken twice). */
+  private settleDone = 0;
+  onSettleVote: () => void = () => {};
+  /** Whether a 投票結算 for `opt` may be proposed now (set by the game screen: the room's level, not 即時制, not over …). */
+  settleOk: (opt: SettleOpt) => boolean = () => false;
+  /** This phone may propose again from then (its vote failed). */
+  settleAgainAt = 0;
+  private settleTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Host: when each phone may propose again. */
+  private settleAfter = new Map<string, number>();
+  static readonly SETTLE_VOTE_MS = 60_000;
+  static readonly SETTLE_AGAIN_MS = 2 * 60_000;
+
+  /** Whether this phone votes on a 投票結算: a seat of its own whose player is still in the game. */
+  canSettleVote(): boolean {
+    const seat = this.started?.seats[this.myId];
+    return !this.watching && seat !== undefined && this.seatHuman(seat);
+  }
+  /** The phones that vote on it: the players connected now whose player is still in the game (not the spectators). */
+  settleVoters(): string[] { return this.voters().filter(id => this.seatHuman(this.started!.seats[id])); }
+  private sys(text: string) {
+    const line: ChatLine = { from: '', name: '系統', character: -1, text, at: Date.now() };
+    this.heard(line);
+    const m: Msg = { t: 'chat', line };
+    for (const c of this.guests.values()) { try { if (c.open) c.send(m); } catch { /* closing */ } }
+  }
+  private tellSettle(extra: { due?: SettleDue | null; failed?: { by: string; id: number } } = {}) {
+    const v = this.settleVote;
+    const m: Msg = { t: 'setvote', vote: v, ms: v ? Math.max(0, v.until - Date.now()) : 0, g: this.gen, ...extra };
+    for (const c of this.guests.values()) { try { if (c.open) c.send(m); } catch { /* closing */ } }
+    this.onSettleVote();
+  }
+  /** Every phone but the host: the vote as the host has it (its clock from the time left), and a vote that passed or failed. */
+  private heardSettle(m: Extract<Msg, { t: 'setvote' }>) {
+    this.settleVote = m.vote ? { ...m.vote, until: Date.now() + (m.ms ?? 0) } : null;
+    if (m.due && m.due.id > this.settleDone) this.settleDue = m.due;
+    if (m.failed?.by === this.myId) this.settleAgainAt = Date.now() + Room.SETTLE_AGAIN_MS;
+    this.onSettleVote();
+  }
+  /** A player proposes to end the game (now, or in 10 days, by 總資產); the one who proposes agrees. */
+  proposeSettle(opt: SettleOpt, by = this.myId) {
+    if (!this.host) { if (this.settleVote || Date.now() < this.settleAgainAt || !this.settleOk(opt)) return; this.toHost?.send({ t: 'setask', opt } satisfies Msg); return; }
+    if (!this.started || this.settleVote || this.settleDue || (opt !== 'now' && opt !== 'days') || !this.settleOk(opt)) return;
+    if (Date.now() < (this.settleAfter.get(by) ?? 0) || !this.settleVoters().includes(by)) return;
+    const id = Math.max(Date.now(), this.settleDone + 1);
+    this.settleVote = { id, opt, by, yes: [by], no: [], need: this.settleVoters().length, until: Date.now() + Room.SETTLE_VOTE_MS };
+    this.sys(`${this.nameOf(by)} 發起投票結算：${opt === 'now' ? '立即結算' : '10 天後結算'}（按總資產排名）`);
+    this.settleTimer = setTimeout(() => this.countSettle(true), Room.SETTLE_VOTE_MS);
+    this.tellSettle();
+    this.countSettle(false);
+  }
+  /** A player answers 同意 / 不同意 (once). */
+  voteSettle(yes: boolean, by = this.myId, id = this.settleVote?.id) {
+    if (!this.host) { if (this.settleVote) this.toHost?.send({ t: 'setyes', id: this.settleVote.id, yes } satisfies Msg); return; }
+    const v = this.settleVote;
+    if (!v || v.id !== id || v.yes.includes(by) || v.no.includes(by) || !this.settleVoters().includes(by)) return;
+    (yes ? v.yes : v.no).push(by);
+    this.tellSettle();
+    this.countSettle(false);
+  }
+  /** Host: more than half of the players still in agree — passed; it can no longer get there (or the time is up) — failed. */
+  private countSettle(timeUp: boolean) {
+    const v = this.settleVote;
+    if (!v) return;
+    const voters = this.settleVoters();
+    const yes = v.yes.filter(id => voters.includes(id)).length, no = v.no.filter(id => voters.includes(id)).length;
+    v.need = voters.length;
+    if (yes * 2 > voters.length) {
+      clearTimeout(this.settleTimer);
+      this.settleVote = null;
+      this.settleDue = { id: v.id, opt: v.opt };
+      this.sys(v.opt === 'now' ? `投票結算通過（${yes}/${voters.length}）：這一回合結束後按總資產結算` : `投票結算通過（${yes}/${voters.length}）：10 天後按總資產結算`);
+      this.tellSettle({ due: this.settleDue });
+      return;
+    }
+    if (!timeUp && (voters.length - no) * 2 > voters.length) { this.tellSettle(); return; }
+    clearTimeout(this.settleTimer);
+    this.settleVote = null;
+    this.settleAfter.set(v.by, Date.now() + Room.SETTLE_AGAIN_MS);
+    if (v.by === this.myId) this.settleAgainAt = Date.now() + Room.SETTLE_AGAIN_MS;
+    this.sys(timeUp ? '投票結算時間到，沒有超過半數同意，遊戲繼續' : '投票結算沒有通過，遊戲繼續');
+    this.tellSettle({ failed: { by: v.by, id: v.id } });
+  }
+  /**
+   * Host: the answer to the game's 'orders' question — the orders, and with `settle` on (the room's level has it) a
+   * vote that passed: { orders, settle, id }. Without one it is the plain list, as before.
+   */
+  ordersAnswer(settle: boolean): StockOrder[] | SettleAnswer {
+    const orders = this.takeOrders(), d = settle ? this.settleDue : null;
+    return d && d.id > this.settleDone ? { orders, settle: d.opt, id: d.id } : orders;
+  }
+  /** Every phone: the 'orders' answer came — a vote it carried is in the game now. */
+  settleTaken(a: unknown) {
+    const o = a && typeof a === 'object' && !Array.isArray(a) ? a as Partial<SettleAnswer> : null;
+    if (!o || !Number.isInteger(o.id)) return;
+    this.settleDone = Math.max(this.settleDone, o.id!);
+    if (this.settleDue && this.settleDue.id <= this.settleDone) { this.settleDue = null; this.onSettleVote(); }
+  }
+
   // ---------------------------------------------------------------- 等待中下單 (the user 2026-11-07)
 
   /** The most orders a phone may have waiting. */
@@ -1402,7 +1597,8 @@ export class Room {
     return all;
   }
   /** Every phone: the answer came (the game fills them now). */
-  ordersFilled(list: unknown) {
+  ordersFilled(answer: unknown) {
+    const list = answer && typeof answer === 'object' && !Array.isArray(answer) ? (answer as { orders?: unknown }).orders : answer;
     if (!Array.isArray(list) || !list.length) return;
     for (const o of list as StockOrder[]) this.filledTo.set(o.seat, Math.max(this.filledTo.get(o.seat) ?? 0, o.id));
     const left = this.myOrders.filter(o => o.id > (this.filledTo.get(o.seat) ?? 0));
@@ -1537,6 +1733,7 @@ export class Room {
     gameEnd('quit', this.kicked ? 'kicked' : 'left');
     this.closed = true;
     if (this.beat) { clearInterval(this.beat); this.beat = 0; }
+    clearTimeout(this.settleTimer); clearTimeout(this.mapTimer);
     for (const c of this.guests.values()) c.close();
     this.toHost?.close();
     this.peer?.destroy();

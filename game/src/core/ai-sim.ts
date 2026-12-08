@@ -13,7 +13,10 @@ import './casino-rules'; // 大富翁城's map rules (MAP_RULES[105])
 import './kabukicho'; // 歌舞伎町's map rules (MAP_RULES[106])
 import './jiqing'; // 激情歲月's map rules (MAP_RULES[107])
 import './chongqing'; // 重慶's map rules (MAP_RULES[109])
+import './shengshi'; // 盛世起航 · 航海圖 (MAP_RULES[113])
+import './shengshi-voyage'; // 盛世起航: 南京城 and the 航海圖 as one game (MAP_RULES[112])
 import './changan'; // 長安's rules (RULE_SETS.changan)
+import './plots'; // 自建地圖's own large-plot buildings (PLOT_RULES)
 import type { GameSettings } from './types';
 
 const FILES: Record<number, string> = { 100: 'remake/tokyo', 101: 'remake/osaka', 102: 'remake/sapporo', 103: 'remake/kyushu', 104: 'remake/okinawa', 105: 'remake/finale', 106: 'remake/kabukicho', 107: 'remake/jiqing', 109: 'remake/chongqing', 110: 'remake/changan', 111: 'remake/qingming' };

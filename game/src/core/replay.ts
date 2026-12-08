@@ -17,6 +17,9 @@ import './casino-rules'; // the maps' own rules (MAP_RULES), as the game loads t
 import './kabukicho';
 import './jiqing';
 import './chongqing';
+import './plots';      // 自建地圖's own large-plot buildings (PLOT_RULES)
+import './shengshi';   // 盛世起航 · 航海圖 (MAP_RULES[113])
+import './shengshi-voyage'; // 盛世起航: 南京城 and the 航海圖 as one game (MAP_RULES[112])
 import './changan';
 import './qingming';
 import { installCinemaSteps } from './cinema-steps';

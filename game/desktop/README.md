@@ -10,7 +10,9 @@
     hdiutil create … -format UDZO rich4-<版本>-mac.dmg                      # 加一个 /Applications 链接
 
 没有 Apple 开发者 ID 公证：第一次打开 Mac 版要「右键 → 打开」；Windows 版没有签名，SmartScreen 提示时点「更多信息 → 仍要执行」。
-`RICH4_SHOT=图.png`（加 `RICH4_CLICK`、`RICH4_SHOT2`）可以不用手测试：等几秒截图后自动关闭。
+`RICH4_SHOT=图.png`（加 `RICH4_SHOT2`）可以不用手测试：等几秒截图后自动关闭。在页面里跑脚本的 `RICH4_STEPS`、`RICH4_CLICK` 只对没打包的（`npx electron .`，用 `RICH4_DIST` 指到打好的 dist）有效。
+
+**调试入口已关（2026-12-06，防修改器）**：打包后的程序带 `--remote-debugging-port`、`--inspect` 之类的参数启动时，会自己去掉这些参数重新启动；页面开不了开发者工具；`ELECTRON_RUN_AS_NODE`、`NODE_OPTIONS` 无效（electronFuses）。
 
 ## 存檔放在遊戲目錄的 save 資料夾（Windows／macOS，2026-11-24）
 
