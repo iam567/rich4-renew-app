@@ -378,7 +378,8 @@ class ShopScene {
     this.arrived = null;
     if (pg === 0) {
       // 大富豪模式: one cell a slot, 「×3」 on a stack; a tap sells one copy of it.
-      const stacks = handStacks(me.cards, stackOf(this.ctx.game));
+      // The bag has 15 cells; a modifier-filled hand can hold more, and the extra cards stay in the hand (not sold here).
+      const stacks = handStacks(me.cards, stackOf(this.ctx.game)).slice(0, HAND_LIMIT);
       stacks.forEach((st, k) => {
         const id = st.id, c = cell(k), pic = this.art('Data', 570 + id), get = sellPrice(cardPrice(id));
         c.classList.add('card');

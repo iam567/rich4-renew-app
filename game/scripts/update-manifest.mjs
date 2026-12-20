@@ -15,7 +15,8 @@ import { fileURLToPath } from 'node:url';
 
 // 2 (1.2.0): the LAN room's native parts (LanInfo plugin, local-network permission, the PC's own room) — 1.1.x is told to
 // download 1.2 instead of updating to it (the user 2026-11-13).
-export const SHELL = 2;
+// 3: the desktop app's --modifier flag (main.cjs passes it to the page for the 修改器 entry).
+export const SHELL = 3;
 export const BASE_FILE = 'update-base.json';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');

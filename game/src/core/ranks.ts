@@ -62,6 +62,7 @@ export function notRanked(g: Game, winner: number): string {
   if (!mapKey(g)) return 'own map';
   // 遊戲節奏 (the user 2026-11-23: 「快節奏、慢節奏都不能進排行榜，以後所有的改動，只有原版模式和規則下玩的才能進排行榜」)
   if (g.pace !== 1) return 'pace';
+  if (g.stats?.modified) return 'modified';
   if (g.stats?.loaded) return 'loaded';
   return '';
 }

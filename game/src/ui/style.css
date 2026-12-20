@@ -872,6 +872,12 @@ button.title-ver { pointer-events: auto; cursor: pointer; border: 1px solid rgba
 .sys-buttons { flex-wrap: nowrap; gap: 8px; }
 .sys-buttons .candy, .sys-buttons .candy.no { flex: 1 1 0; min-width: 0; padding: 7px 6px; font-size: 16px; white-space: nowrap; border-width: 2px; border-radius: 13px; }
 .sys-buttons .candy:only-child { flex: 0 0 auto; min-width: 150px; padding: 7px 28px; }
+/* Four buttons (系統 with 修改器): a little smaller, and two to a line on the narrowest phones. */
+.sys-buttons.many .candy, .sys-buttons.many .candy.no { padding: 7px 4px; font-size: 14px; }
+@media (max-width: 350px) {
+  .sys-buttons.many { flex-wrap: wrap; }
+  .sys-buttons.many .candy, .sys-buttons.many .candy.no { flex: 1 1 calc(50% - 4px); font-size: 13px; }
+}
 .sys-grid .chips.even .chip { flex: 1 1 0; padding: 3px 0; text-align: center; text-overflow: clip; }
 /* A short portrait map area (small phones): tighter rows before the window has to shrink as a whole. */
 @media (orientation: portrait) and (max-height: 760px) {

@@ -78,7 +78,7 @@ export interface PlayerStats {
   finalCash: number; finalBank: number; finalLoan: number; finalAssets: number; unrealized: number;
 }
 
-export interface LedgerData { version: 1; days: number; finished: boolean; players: PlayerStats[]; /** 排行榜: real time played (ms), the game screen open. */ playMs?: number; /** 排行榜: the game was loaded from a save once (no board then). */ loaded?: boolean }
+export interface LedgerData { version: 1; days: number; finished: boolean; players: PlayerStats[]; /** 排行榜: real time played (ms), the game screen open. */ playMs?: number; /** 排行榜: the game was loaded from a save once (no board then). */ loaded?: boolean; /** 排行榜: the modifier changed this game (ui/modifier.ts); no board then. */ modified?: boolean }
 
 const blank = (): PlayerStats => ({
   landsBought: 0, landSpent: 0, plotsBought: 0, plotSpent: 0, buildings: 0, buildSpent: 0, levelsAdded: 0, facilitiesBuilt: {},
@@ -152,6 +152,8 @@ export class Ledger {
   playMs = 0;
   /** 排行榜 (the user 2026-11-16: 存讀檔一次的就不上排行榜): this game was loaded from a save at least once. */
   loaded = false;
+  /** 排行榜: the modifier changed a player's money, tools, the computer level or a dice roll. */
+  modified = false;
   /** Transient (not saved): the last payment between players and the last auctioned property. */
   private lastPay: { from: number; to: number } | null = null;
   private auctionRef = 0;
@@ -163,7 +165,7 @@ export class Ledger {
     return this.players[p];
   }
 
-  save(): LedgerData { return JSON.parse(JSON.stringify({ version: 1, days: this.days, finished: this.finished, players: this.players, playMs: this.playMs, ...(this.loaded ? { loaded: true } : {}) })); }
+  save(): LedgerData { return JSON.parse(JSON.stringify({ version: 1, days: this.days, finished: this.finished, players: this.players, playMs: this.playMs, ...(this.loaded ? { loaded: true } : {}), ...(this.modified ? { modified: true } : {}) })); }
 
   static load(d: LedgerData | undefined, n: number): Ledger {
     const l = new Ledger(n);
@@ -172,6 +174,7 @@ export class Ledger {
     l.finished = !!d.finished;
     l.playMs = d.playMs ?? 0;
     l.loaded = !!d.loaded;
+    l.modified = !!d.modified;
     d.players.forEach((s, i) => { l.players[i] = { ...blank(), ...s }; });
     return l;
   }

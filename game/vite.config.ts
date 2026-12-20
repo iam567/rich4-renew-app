@@ -11,7 +11,12 @@ export default defineConfig({
   // RICH4_POLL=1: watch files by polling (a busy Mac's file events get lost and the dev server serves old files)
   ...(process.env.RICH4_POLL ? { server: { watch: { usePolling: true, interval: 500, ignored: ['**/public/**', '**/node_modules/**', '**/android/**', '**/ios/**', '**/.cache/**', '**/dist*/**', '**/electron/**'] } } } : {}),
   // RICH4_UPDATE_CHANNEL=test: a build that takes its online updates from the test channel (ui/update.ts).
-  define: { __APP_VERSION__: JSON.stringify(version), __UPDATE_CHANNEL__: JSON.stringify(process.env.RICH4_UPDATE_CHANNEL ?? '') },
+  // RICH4_MODIFIER=1: show the in-game 修改器 entry (ui/modifier-entry.ts); hidden otherwise.
+  define: {
+    __APP_VERSION__: JSON.stringify(version),
+    __UPDATE_CHANNEL__: JSON.stringify(process.env.RICH4_UPDATE_CHANNEL ?? ''),
+    __MODIFIER_ENTRY__: JSON.stringify(/^(1|true)$/i.test(process.env.RICH4_MODIFIER ?? '')),
+  },
   build: {
     copyPublicDir: !process.env.RICH4_NO_ASSETS,
     // Android's System WebView can be old on phones without Google Play (issue #7: HarmonyOS 4.2 runs the APK on

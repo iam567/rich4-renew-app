@@ -25,6 +25,7 @@ import { cardName } from './modules/cards';
 import { playReward } from './rewards';
 import { ledgerOf, observed, type Ledger } from './stats';
 import { ruleOn } from './compat';
+import { takeForcedRoll } from './forced-roll';
 import {
   DAY_LIMITS, FUNDS, LAND_LIMIT_MONTHS, VICTORY_MULTIPLES,
   type CoopSide, type FacilityOff, type GameSettings, type Option, type Player, type TurnAnswer, type SettleAnswer, type SettleOpt,
@@ -1714,7 +1715,11 @@ export class Game {
       const forced = this.tools.remoteDice;
       this.tools.remoteDice = 0;
       const own = !forced && this.rules?.rollDice ? yield* this.rules.rollDice(this, p) : undefined; // 歌舞伎町's dice tools; 清明上河's forced dice (a 遙控骰子 wins)
-      const values = forced ? [forced] : own ?? Array.from({ length: p.dice }, () => this.rng.rand() % 6 + 1);
+      let values = forced ? [forced] : own ?? Array.from({ length: p.dice }, () => this.rng.rand() % 6 + 1);
+      // The modifier's next roll (core/forced-roll.ts). The remote dice tool is the player's own choice, so it wins
+      // and the setting waits for the next ordinary roll.
+      const mod = forced ? undefined : takeForcedRoll(p);
+      if (mod) values = values.map((v, i) => mod[i] ?? v);
       yield { t: 'dice', p: p.id, values };
       steps = values.reduce((a, b) => a + b, 0);
     }

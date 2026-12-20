@@ -143,6 +143,8 @@ import { canUpdate, checkUpdate, confirmStart, offerOnTitle, partyNeedsUpdate, p
 import { sayHello } from './install-stats';
 import { openChangelog } from './changelog';
 import { openBackup } from './save-backup';
+import { openModifier } from './modifier';
+import { modifierEntryOn } from './modifier-entry';
 
 const app = document.getElementById('app')!;
 // The orientation chosen in the settings is applied at start, before the title screen is laid out.
@@ -1485,8 +1487,13 @@ async function begin(mapId: number, make: (board: import('../core/board').Board)
         render();
         let replayIntro = false;
         const v = await hud.settingsSheet('系統', grid,
-          [{ label: '投降', kind: 'no', value: 'surrender' }, { label: '回到標題', value: 'title' }]);
+          [{ label: '投降', kind: 'no', value: 'surrender' }, ...(room || !modifierEntryOn() ? [] : [{ label: '修改器', value: 'modifier' }]), { label: '回到標題', value: 'title' }]);
         if (v === 'surrender' && needTurn()) void uiConfirm('確定要投降嗎？', '投降').then(ok => { if (ok && turn) { go.cancel(); turn({ action: 'surrender' }); } });
+        if (v === 'modifier') {
+          if (room) { hud.flash('派對模式不能用修改器', 1200); return; }
+          openModifier({ game, world: ty?.world, hud, changed: () => { hud.refresh(); view.syncAll(); } });
+          return;
+        }
         if (v === 'title') {
           // 派對模式 with a newer version out (the user 2026-11-04): leaving now, the update would keep you out of this game.
           const newer = room && (await checkUpdate()).kind !== 'none';

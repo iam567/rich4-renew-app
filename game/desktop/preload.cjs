@@ -2,6 +2,8 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('rich4Desktop', {
+  // 修改器 entry: the desktop app was started with --modifier / RICH4_MODIFIER=1 (main.cjs)
+  modifier: ipcRenderer.sendSync('modifier:entry') === true,
   update: {
     read: name => ipcRenderer.invoke('update:read', name),
     write: (name, data) => ipcRenderer.invoke('update:write', name, data),

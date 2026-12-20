@@ -18,6 +18,9 @@ if (SHIPPED && process.argv.slice(1).some(a => DEBUG_ARG.test(a))) {
   app.exit(0);
   return;
 }
+// The in-game 修改器 entry (ui/modifier-entry.ts) stays hidden unless the app is started for it: --modifier on the
+// command line or RICH4_MODIFIER=1. The preload passes it to the page.
+const MODIFIER = process.argv.slice(1).some(a => /^--?modifier$/i.test(a)) || /^(1|true)$/i.test(process.env.RICH4_MODIFIER || '');
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true } }]);
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
@@ -103,6 +106,8 @@ const winOf = e => BrowserWindow.fromWebContents(e.sender);
 ipcMain.handle('win:isFullScreen', e => !!winOf(e)?.isFullScreen());
 ipcMain.handle('win:setFullScreen', (e, on) => { winOf(e)?.setFullScreen(!!on); return true; });
 ipcMain.handle('win:quit', () => { app.quit(); return true; });
+// The in-game 修改器 entry: the preload asks once when the page starts (modifier-entry.ts).
+ipcMain.on('modifier:entry', e => { e.returnValue = MODIFIER; });
 
 function createWindow() {
   // RICH4_SIZE=WxH (test runs, scripts/ui-sweep.mjs): that content size, phone sizes included.
