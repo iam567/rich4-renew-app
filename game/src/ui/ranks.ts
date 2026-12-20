@@ -141,6 +141,7 @@ export async function afterWin(root: HTMLElement, g: Game, winner: number, mapNa
     // a game that would rank but for how it was played: say why (the user's rules, 2026-11-16)
     const why = notRanked(g, winner);
     if (why === 'pace') await uiAlert(`${PACE_NAMES[g.pace]}對局不計入排行榜\n（只有原版節奏的對局才能上榜）`);
+    else if (why === 'modified') await uiAlert('這局用了修改器，成績不能上排行榜\n（從頭一口氣打完、沒改過資料的局才能上榜）');
     else if (why === 'loaded') await uiAlert('這局讀過存檔，成績不能上排行榜\n（從頭一口氣打完的局才能上榜）');
     else if (!why) await uiAlert('這局開始時沒有連上網路，成績不能上排行榜');
     return;

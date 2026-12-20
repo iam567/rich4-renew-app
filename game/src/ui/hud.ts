@@ -705,7 +705,7 @@ export class Hud {
   settingsSheet(title: string, node: HTMLElement, buttons: { label: string; kind?: string; value: string }[]): Promise<string> {
     return new Promise(resolve => {
       const box = el('div', 'msg sheet sys-sheet', `<div class="ribbon">${esc(title)}</div>`);
-      const row = el('div', 'choices sys-buttons');
+      const row = el('div', `choices sys-buttons${buttons.length >= 3 ? ' many' : ''}`);
       for (const b of [...buttons, { label: '關閉', kind: 'ghost', value: '' }]) {
         const btn = el('button', `candy ${b.kind ?? 'opt'}`, b.label);
         btn.onclick = () => { audio.ui(b.value ? 'click' : 'no'); this.hide(box); resolve(b.value); };

@@ -46,5 +46,16 @@ npm run ios      # 打包並安裝到已連接的 iPhone
 npm run package  # 出安裝包到 game/release/：安卓 APK（可直接安裝）＋ 未簽名 iOS IPA
 ```
 
+### 开启「修改器」入口
+
+游戏里的「系统 → 修改器」入口默认隐藏，只有启动时明确打开才显示：
+
+- 本地开发：`npm run dev:modifier`（等同 `RICH4_MODIFIER=1 npm run dev`）
+- 普通启动：`npm run dev`，不显示
+- 桌面版：启动时加 `--modifier`（或设环境变量 `RICH4_MODIFIER=1`）
+- 打包时想默认带上入口：`RICH4_MODIFIER=1 npm run package`（桌面版打包时同样带上这个环境变量）
+
+入口只在单人模式显示，派对模式会隐藏；使用修改器后本局不计入排行榜。
+
 ## 授權
 GPL-3.0-or-later（規則研究引用 mytbk/rich4，見 `THIRD_PARTY.md`）。Releases 裡的大富翁4 原遊戲資源及其重繪不在此授權範圍，僅供私人使用。
