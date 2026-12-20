@@ -1599,10 +1599,14 @@ export class BoardView {
     const f = frames?.[frame];
     if (!f) return;
     const s = this.zoom * f.scale * size;
-    let img = tint !== undefined ? this.bank.tint(archive, res, f, frame, tint) : f.img;
-    if (frozen) img = this.bank.frozen(archive, res, f, frame);
+    let img: CanvasImageSource = f.img, box = { x: 0, y: 0, w: f.w, h: f.h };
+    if (tint !== undefined) {
+      img = this.bank.tint(archive, res, f, frame, tint);
+      box = this.bank.tintBox(img) ?? box;
+    }
+    if (frozen) { img = this.bank.frozen(archive, res, f, frame); box = { x: 0, y: 0, w: f.w, h: f.h }; }
     this.ctx.imageSmoothingEnabled = f.scale !== 1;
-    this.ctx.drawImage(img, sx - f.ax * s, sy - f.ay * s, f.w * s, f.h * s);
+    this.ctx.drawImage(img, sx + (box.x - f.ax) * s, sy + (box.y - f.ay) * s, box.w * s, box.h * s);
   }
 
   /**

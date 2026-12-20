@@ -39,6 +39,8 @@ export class SpriteBank {
   readonly ringed = new Set<string>();
   /** Frames for the board, decoded off the main thread at the board's density (see `board`). */
   private boardCache = new Map<string, BoardEntry | Promise<Frame[] | null>>();
+  /** The area a ringed owner-colour picture covers, in frame pixels (it is padded beyond the frame). */
+  private tintBoxes = new WeakMap<CanvasImageSource, { x: number; y: number; w: number; h: number }>();
   /** Decoded bytes of the board's map sprites (`map/…`), which are released over the tier's budget (see `trimBoard`). */
   private mapBytes = 0;
   /** Decoded bytes of the figures (neither map sprites nor the dice), released over `figureBytes`. */
@@ -327,23 +329,32 @@ export class SpriteBank {
    */
   private ring(archive: Archive, id: number, frame: Frame, index: number, rgb: number): CanvasImageSource {
     const im = frame.img, { w: W, h: H } = picSize(im);
-    const key = `${this.key(archive, id)}/${index}/ring${rgb}/${W}`;
+    const px = W / (frame.w * frame.scale), d = Math.max(2, Math.round(1.5 * px)), e = Math.max(1, Math.round(0.6 * px));
+    // A frame-sized canvas clips the part of the ring outside the house.
+    const pad = d + e + 1;
+    const key = `${this.key(archive, id)}/${index}/ring${rgb}/${W}/${H}/${pad}`;
     let c = this.tinted.get(key);
     if (c) return c;
-    const px = W / (frame.w * frame.scale), d = Math.max(2, Math.round(1.5 * px)), e = Math.max(1, Math.round(0.6 * px));
     const flat = (color: string) => {
       const f = document.createElement('canvas'); f.width = W; f.height = H;
       const x = f.getContext('2d')!; x.drawImage(im, 0, 0, W, H); x.globalCompositeOperation = 'source-in'; x.fillStyle = color; x.fillRect(0, 0, W, H);
       return f;
     };
     const dark = flat('rgba(20, 20, 20, .85)'), own = flat(`#${rgb.toString(16).padStart(6, '0')}`);
-    c = document.createElement('canvas'); c.width = W; c.height = H;
+    c = document.createElement('canvas'); c.width = W + pad * 2; c.height = H + pad * 2;
     const x = c.getContext('2d')!;
-    const around = (img: HTMLCanvasElement, r: number) => { for (let a = 0; a < 16; a++) x.drawImage(img, Math.round(Math.cos(a * Math.PI / 8) * r), Math.round(Math.sin(a * Math.PI / 8) * r)); };
+    const around = (img: HTMLCanvasElement, r: number) => { for (let a = 0; a < 16; a++) x.drawImage(img, pad + Math.round(Math.cos(a * Math.PI / 8) * r), pad + Math.round(Math.sin(a * Math.PI / 8) * r)); };
     around(dark, d + e); around(own, d);
-    x.drawImage(im, 0, 0, W, H);
+    x.drawImage(im, pad, pad, W, H);
+    const sx = frame.w / W, sy = frame.h / H;
+    this.tintBoxes.set(c, { x: -pad * sx, y: -pad * sy, w: c.width * sx, h: c.height * sy });
     this.tinted.set(key, c);
     return c;
+  }
+
+  /** Where a tinted picture lies relative to its frame, if the tint padded it (the HD owner-colour ring does). */
+  tintBox(img: CanvasImageSource): { x: number; y: number; w: number; h: number } | undefined {
+    return this.tintBoxes.get(img);
   }
 
   /** True when a resource's outline colour (palette 255) is the magenta placeholder rather than a real colour. */
