@@ -22,5 +22,7 @@ module.exports = {
   electronLanguages: ['zh-TW', 'zh-CN', 'en-US', 'ja'],
   mac: { target: [{ target: 'dir', arch: ['universal'] }], category: 'public.app-category.board-games', icon: 'build/icon.png',
          identity: null, hardenedRuntime: false, gatekeeperAssess: false, x64ArchFiles: '**/*' },
+  linux: { target: [{ target: 'AppImage', arch: ['x64'] }], icon: 'build/icon.png', category: 'Game', maintainer: 'taoo', description: '大富翁4 重制版',
+           artifactName: 'rich4-${version}-linux-x86_64.${ext}' },
   win: { target: [{ target: 'zip', arch: ['x64'] }], icon: 'build/icon.ico', signAndEditExecutable: false },
 };
