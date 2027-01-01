@@ -1,0 +1,314 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>大富翁4重制版｜困难模式 AI 策略源码解析</title>
+<style>
+:root{--ink:#192b36;--muted:#566670;--line:#dce4e5;--paper:#fff;--bg:#edf2f2;--accent:#116e65;--amber:#9b5811;--red:#a13e3e}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.78 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif}a{color:var(--accent);text-decoration:underline;text-underline-offset:3px}a:hover{color:#0a4540}main{max-width:1120px;margin:0 auto;padding:30px 32px 70px}header{background:#133a3b;color:#fff;padding:44px 48px;border-radius:18px;overflow:hidden}header h1{font-size:clamp(30px,5vw,54px);letter-spacing:-1.5px;line-height:1.2;margin:12px 0 16px}header a{color:#b7efdb}header p{color:#d3e7e3;margin:8px 0}header .kicker{font-size:14px;letter-spacing:.08em;color:#a9ded0}header .meta{font-size:13px;color:#b8d4d0}nav{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:24px 30px;margin:22px 0}nav h2{font-size:20px;margin:0 0 10px}nav ol{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px 24px;margin:0;padding-left:25px}section{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:32px 36px;margin:20px 0;scroll-margin-top:18px}h2{font-size:27px;line-height:1.35;margin:0 0 15px;color:#154d49}h3{font-size:19px;line-height:1.45;margin:26px 0 8px}p{margin:10px 0}ul,ol{padding-left:1.6em}li{margin:4px 0}strong{font-weight:700}code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:.9em;background:#ecf3f2;border-radius:4px;padding:2px 5px;overflow-wrap:anywhere}pre{background:#163638;color:#e7f3f1;padding:18px;border-radius:9px;overflow:auto;line-height:1.65;font:14px/1.65 ui-monospace,SFMono-Regular,Consolas,monospace;white-space:pre-wrap}pre code{background:none;color:inherit;padding:0}.note,.warn,.example{padding:14px 17px;border-left:4px solid var(--accent);background:#eff8f5;margin:18px 0;border-radius:0 8px 8px 0}.warn{background:#fff7ec;border-color:#bc7b2f}.example{background:#f1f5fa;border-color:#54748d}.src{font-size:13px;color:var(--muted);margin:18px 0 0}.src a{margin-right:8px}.table-wrap{overflow:auto;margin:14px 0;border:1px solid var(--line);border-radius:9px}table{border-collapse:collapse;width:100%;font-size:14px;line-height:1.65;text-align:left;min-width:560px}th{background:#e7f0ee;color:#164b47;font-weight:700}th,td{padding:11px 13px;vertical-align:top;border-bottom:1px solid var(--line)}tr:last-child td{border-bottom:0}tbody tr:nth-child(even){background:#f9fbfa}td:first-child{font-weight:600}caption{text-align:left;padding:10px;color:var(--muted)}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:16px 0}.stat{background:#f0f6f4;padding:16px;border-radius:9px}.stat b{display:block;font-size:27px;color:var(--accent);line-height:1.3}.stat span{display:block;font-size:13px;color:var(--muted)}.steps{display:grid;grid-template-columns:repeat(5,1fr);gap:9px;margin:18px 0}.steps div{background:#edf5f2;border-top:3px solid var(--accent);padding:12px;border-radius:5px;line-height:1.5}.steps b{display:block;font-size:13px;color:var(--accent);margin-bottom:6px}.formula{padding:12px 16px;background:#f0f5f3;border:1px solid #dce9e5;border-radius:7px;font-family:ui-monospace,Consolas,"Microsoft YaHei",monospace;overflow-wrap:anywhere}.small{font-size:13px;color:var(--muted)}.yes{color:var(--accent);font-weight:bold}.caution{color:var(--amber);font-weight:bold}.no{color:var(--red);font-weight:bold}footer{padding:12px 6px;font-size:13px;color:var(--muted)}.top{float:right;font-size:13px}.bar{display:flex;align-items:center;gap:10px;margin:5px 0}.bar .label{width:6em;font-size:13px}.bar .track{flex:1;background:#edf2f0;border-radius:3px;height:14px}.bar .fill{display:block;height:14px;background:#438c7f;border-radius:3px}.bar .value{width:5em;text-align:right;font-size:13px;color:var(--muted)}
+@media(max-width:760px){main{padding:12px 12px 40px}header{padding:28px 24px}section{padding:22px 18px}nav{padding:18px}nav ol{grid-template-columns:repeat(2,minmax(0,1fr))}.grid{grid-template-columns:1fr}.steps{grid-template-columns:1fr}h2{font-size:24px}}
+@media print{body{background:#fff;font-size:11pt}main{max-width:none;padding:0}header{background:white;color:#162d2c;border:1px solid #777;padding:20px}header p,header .meta,header .kicker,header a{color:#333}section,nav{border:none;padding:12px 0;margin:12px 0;break-inside:auto}h2,h3{break-after:avoid}tr,.note,.example,.warn{break-inside:avoid}table{min-width:0;font-size:9pt}.table-wrap{overflow:visible}.top{display:none}a{color:#333}.src{font-size:9pt}}
+</style>
+</head>
+<body><main id="top">
+<header><div class="kicker">源码研究 · 玩家战术手册</div>
+<h1>大富翁4重制版<br>困难模式 AI 策略解析</h1>
+<p>从资金安全、概率决策、地产投资、股市到卡片道具：理解电脑为什么强，以及哪些决策仍然可以被人类利用。</p>
+<p class="meta">代码项目：<a href="https://github.com/iam567/rich4-renew-app">iam567/rich4-renew-app</a> · <a href="https://github.com/iam567/rich4-renew-app/commit/f951687af2d48bff5a1469e998707de913d93a32">固定版本 f951687</a> · 2026-12-31 · 静态源码审查</p>
+</header>
+<nav><h2>目录</h2><ol>
+<li><a href="#overview">总体结论与难度边界</a></li>
+<li><a href="#turn">每回合的决策流程</a></li>
+<li><a href="#money">资金储备、银行与借贷</a></li>
+<li><a href="#movement">骰子、路线与风险估值</a></li>
+<li><a href="#property">购地、盖房与大型设施</a></li>
+<li><a href="#fees">过路费与信息优势</a></li>
+<li><a href="#stocks">股票买卖与角色差异</a></li>
+<li><a href="#cards">主动卡片的精确策略</a></li>
+<li><a href="#defense">被动卡片与防守</a></li>
+<li><a href="#tools">道具和商店采购策略</a></li>
+<li><a href="#fairness">困难 AI 是否作弊</a></li>
+<li><a href="#counter">玩家的反制方案</a></li>
+<li><a href="#checklist">实战回合检查表</a></li>
+<li><a href="#sources">源码索引与审查边界</a></li>
+</ol></nav>
+<section id="overview">
+<h2>1. 总体结论与难度边界</h2>
+<p>困难模式不是简单让电脑拥有更多的钱，而是给它一个统一的启发式策略系统。它会读取棋盘状态，将未来可能的落点、过路费、卡片的净收益以及破产风险换算成分数，并选择眼前分数最高的行动。相比只凭直觉掷骰、盲目投资和随手用卡的玩家，这套系统的优势十分明显。</p>
+<div class="grid"><div class="stat"><b>36 格</b><span>汽车状态下资金储备扫描的路线长度上限（两次最大步数）</span></div><div class="stat"><b>1–3 颗</b><span>汽车可选骰子数，按完整概率分布比较</span></div><div class="stat"><b>3 次</b><span>困难模式每回合主动估值行动的上限，遥控骰另计</span></div></div>
+<p>它不是神经网络、蒙特卡洛树搜索或强化学习智能体，没有搜索整场游戏的对手反应；核心思想是<strong>风险敏感的单步期望价值 + 规则化的资金约束 + 贪心的卡片选择</strong>。源码注释中还有更进一步的地狱模式，但不能把地狱独有的能力归到困难 AI 身上。</p>
+<div class="table-wrap"><table><thead><tr><th>难度</th><th>代码值</th><th>普通模式下的主要策略</th></tr></thead><tbody>
+<tr><td>简单</td><td>0</td><td>使用作者称为原版风格的基础 AI 规则。</td></tr>
+<tr><td>中级</td><td>1</td><td>启用更聪明的资金、购地、建设和骰子决策；卡片、道具使用仍沿用较基础的逻辑，回合前在两类中选一次。</td></tr>
+<tr><td>困难</td><td>2</td><td>完整的主动卡片与道具估分、保护性被动卡片、优先采购及风险控制。</td></tr>
+<tr><td>地狱</td><td>3</td><td>另有更高资金储备、独立股票策略和优先把人类当作对手等特殊规则。</td></tr>
+</tbody></table></div>
+<div class="note"><strong>会针对玩家吗？</strong> 普通单人困难模式把所有其他仍在场的对手都视为敌手。总资产最高的对手在许多攻防估分中乘以 1.5，其余乘以 1。人类身份本身没有这个加权；如果玩家领先，会更容易成为目标。协同作战模式则有不同阵营规则。</div>
+<p class="src">源码：<a href="https://github.com/iam567/rich4-renew-app/blob/f951687af2d48bff5a1469e998707de913d93a32/game/src/core/game.ts#L640-L711">game.ts：难度开关</a><a href="https://github.com/iam567/rich4-renew-app/blob/f951687af2d48bff5a1469e998707de913d93a32/game/src/core/smart-ai.ts#L97-L117">smart-ai.ts：敌手与领先者</a><a href="https://github.com/iam567/rich4-renew-app/blob/f951687af2d48bff5a1469e998707de913d93a32/game/src/core/smart-ai.ts#L580-L600">攻防权重</a></p>
+</section>
+<section id="turn">
+<h2>2. 每回合的决策流程</h2>
+<div class="steps"><div><b>01</b>检查储备<br>必要时卖股票</div><div><b>02</b>资金足够才进行正常股票交易</div><div><b>03</b>借款回收检查</div><div><b>04</b>比较卡片、道具的净分数，最多三次</div><div><b>05</b>判断遥控骰，否则挑选最优骰数</div></div>
+<p>AI 每次使用卡片或道具后，都重新生成候选动作、读取当前棋盘并重新排序，而不是事先列完固定清单。只执行分数严格大于零的动作；若没有正收益候选，便停止。遇到住院、睡眠、梦游、待执行的道具、游戏结束等状态，也可能提前结束。</p>
+<pre><code>回合开始：
+  卖出股票以补充资金储备
+  若可用货币 ≥ 2 × 储备，执行常规股票 AI
+  检查借款回收
+  最多重复 3 次：
+    计算当前可以执行的每个主动动作的 score
+    若最大 score ≤ 0，则停止
+    执行最高分动作，并重新估分
+  若遥控骰的额外价值超过阈值，使用遥控骰
+  否则比较可选骰数的期望落点价值</code></pre>
+<p>这也解释了为什么它有时会先破坏玩家的地产，再放路障或转去买地：系统会在动作改变状态后重新评价。但它并不显式搜索“先做一个暂时亏损的动作，才能让第二个动作产生巨大收益”的完整组合。人类的自由组合能力是重要优势。</p>
+<p class="src">源码：<a href="https://github.com/iam567/rich4-renew-app/blob/f951687af2d48bff5a1469e998707de913d93a32/game/src/core/smart-ai.ts#L518-L545">beforeDice()</a><a href="https://github.com/iam567/rich4-renew-app/blob/f951687af2d48bff5a1469e998707de913d93a32/game/src/core/game.ts#L1600-L1664">回合流程</a></p>
+</section>
+<section id="money">
+<h2>3. 资金储备、银行与借贷</h2>
+<p>AI 最强的基础能力之一，是不把全部钱都拿去盖楼。以下统一记号均为游戏内部数值：</p>
+<div class="table-wrap"><table><thead><tr><th>记号</th><th>含义</th></tr></thead><tbody><tr><td>I</td><td>物价指数 priceIndex；会把多项货币阈值按通胀放大。</td></tr><tr><td>M</td><td>现金 + 银行存款，不含股票和房地产，也未扣借款。</td></tr><tr><td>d</td><td>当前交通工具能使用的最大骰数。</td></tr><tr><td>F₁、F₂</td><td>前 6d 格与再往后 6d 格中，单次潜在过路费的最大估值。</td></tr><tr><td>R</td><td>困难 AI 的动态资金储备目标。</td></tr></tbody></table></div>
+<div class="formula">R = max(5,000 × I, F₁, 0.7 × F₂)</div>
+<p>步行看最多12格，摩托车24格，汽车36格。它沿当前路口方向推演路线。用最大可能单次费用而非平均费用建立安全线，因此可以避免大多数眼前的资金不足；但没有把连续多次支出相加，也没有完整模拟对手下一回合的涨价与陷阱。</p>
+<h3>3.1 花钱的条件</h3>
+<div class="table-wrap"><table><thead><tr><th>行动</th><th>行动后最低货币水平</th><th>含义</th></tr></thead><tbody><tr><td>买陌生街道的空地、大型空地</td><td>R</td><td>先确保风险储备。</td></tr><tr><td>买已有自己地块的街道</td><td>0.6R</td><td>愿意为同街联动收益牺牲部分安全性。</td></tr><tr><td>盖房或升级</td><td>0.5R</td><td>对建设更激进。</td></tr><tr><td>开始普通股票交易</td><td>交易前 M ≥ 2R</td><td>仅是入口条件；不是交易后必须剩 2R。</td></tr><tr><td>保护性卖股</td><td>尽量达到 1.2R</td><td>不足时从市值最大的持仓开始，整笔卖出。</td></tr></tbody></table></div>
+<div class="example"><strong>例：</strong> 物价指数为 2，汽车/摩托扫描的当前最大费用为 30,000、后一段最大费用 50,000。则 R = max(10,000, 30,000, 35,000) = 35,000。它允许普通购地后保留 35,000；同街购地后仅需 21,000；建设后只要保留 17,500。若下一落点收费 30,000，而它没有别的流动资金或防守卡，仍可能被击穿。实际买卖还受手头现金和引擎合法性限制。</div>
+<h3>3.2 银行、贷款与现金</h3>
+<p>银行停留时，基础现金目标是：</p>
+<div class="formula">min(M, max(10,000I, min(0.15M, 50,000I)))</div>
+<p>启用 ai-buy-cash 兼容规则（版本1.4.0起）时，还考虑当前可以购买且满足普通资金约束的空地，把现金目标上调到必要的购地款。没有贷款权限（<code>noLoan</code>）时，提款受限。适当把钱放入银行，也有助于减少按现金比例计算的查税、均贫等风险。</p>
+<ul><li><strong>借贷：</strong>当 M 小于 R 且仍可借时，试图补充到约 1.5R，受到资产及现存债务限制。</li><li><strong>还贷：</strong>在偿还后仍可保留约 0.8R 时倾向还款；若距离催收不超过10天且 M 至少为债务的1.05倍，也会还款。</li><li><strong>利息：</strong>普通无借款时存款月度 10% 规则来自共享游戏逻辑，不是困难 AI 独享。假设规则不变且一年无提取，单纯复利约为 3.14 倍；这不是对游戏实际收益的预测。</li></ul>
+<p class="src">源码：<a href="https://github.com/iam567/rich4-renew-app/blob/f951687af2d48bff5a1469e998707de913d93a32/game/src/core/smart-ai.ts#L106-L106">money()</a><a href="https://github.com/iam567/rich4-renew-app/blob/f951687af2d48bff5a1469e998707de913d93a32/game/src/core/smart-ai.ts#L210-L220">reserve()</a><a href="https://github.com/iam567/rich4-renew-app/blob/f951687af2d48bff5a1469e998707de913d93a32/game/src/core/smart-ai.ts#L321-L379">投资与银行</a><a href="https://github.com/iam567/rich4-renew-app/blob/f951687af2d48bff5a1469e998707de913d93a32/game/src/core/game.ts#L1288-L1294">存款利息</a><a href="https://github.com/iam567/rich4-renew-app/blob/f951687af2d48bff5a1469e998707de913d93a32/game/src/core/smart-ai.ts#L427-L445">紧急卖股</a></p>
+</section>
+<section id="movement">
+<h2>4. 骰子、路线与风险估值</h2>
+<h3>4.1 它不是预测骰子，而是选骰子</h3>
+<p>AI 使用骰子总和的精确概率分布。步行只有一颗；摩托车可选1或2颗；汽车可选1、2或3颗。它不需要知道即将掷出的随机结果，就能选择风险较低的分布。</p>
+<div class="table-wrap"><table><thead><tr><th>骰数</th><th>可能点数</th><th>平均步数</th><th>最常见结果</th></tr></thead><tbody><tr><td>1</td><td>1–6</td><td>3.5</td><td>每个点数 16.67%</td></tr><tr><td>2</td><td>2–12</td><td>7</td><td>7：16.67%</td></tr><tr><td>3</td><td>3–18</td><td>10.5</td><td>10、11：分别 12.5%</td></tr></tbody></table></div>
+<p>两颗骰子的分布（从2到12）具有明显中心趋势：</p>
+<div aria-label="两颗骰子总点数概率分布">
+<div class="bar"><span class="label">2 / 12</span><span class="track"><span class="fill" style="width:16.667%"></span></span><span class="value">各 2.78%</span></div>
+<div class="bar"><span class="label">3 / 11</span><span class="track"><span class="fill" style="width:33.333%"></span></span><span class="value">各 5.56%</span></div>
+<div class="bar"><span class="label">4 / 10</span><span class="track"><span class="fill" style="width:50%"></span></span><span class="value">各 8.33%</span></div>
+<div class="bar"><span class="label">5 / 9</span><span class="track"><span class="fill" style="width:66.667%"></span></span><span class="value">各 11.11%</span></div>
+<div class="bar"><span class="label">6 / 8</span><span class="track"><span class="fill" style="width:83.333%"></span></span><span class="value">各 13.89%</span></div>
+<div class="bar"><span class="label">7</span><span class="track"><span class="fill" style="width:100%"></span></span><span class="value">16.67%</span></div>
+</div>
+<p>设 V(s) 为走 s 格后实际停止位置的价值：</p>
+<div class="formula">EV(d) = Σ P(骰子总和 = s | d) × V(s)</div>
+<p>选择 EV 最大的骰数；几乎相等时偏向更多骰子。身上携带定时炸弹时，有独立的特殊规则：剩余寿命低于15选一颗，否则选交通工具允许的最大骰数。</p>
+<h3>4.2 如何给一个落点打分</h3>
+<p>先扣除预计过路费，再对破产风险施加额外惩罚，最后加上地块、点券、好神等价值。</p>
+<div class="formula">V = −fee − 风险惩罚 + 落点收益 − 道具或坏神风险</div>
+<div class="table-wrap"><table><thead><tr><th>落点/风险</th><th>困难 AI 的估值</th></tr></thead><tbody>
+<tr><td>预计费用 fee 大于 M</td><td>额外扣 2M + 100,000I；极强的破产厌恶。</td></tr>
+<tr><td>M/2 &lt; fee ≤ M</td><td>额外扣 fee − M/2。</td></tr>
+<tr><td>可以买的空地</td><td>0.4 × 下一等级基础过路费 × I，加上同街已拥有数量 × 1,500I。</td></tr>
+<tr><td>可升级的己方普通土地</td><td>0.4 × 过路费增量 × I × max(1, 同街己方地块数/2)。</td></tr>
+<tr><td>大型空地／己方设施升级</td><td>空地 +0.3 × 地价 × I；升级 +1.5 × 基础费率增量 × I。</td></tr>
+<tr><td>卡片格、商店、银行</td><td>分别 +1,500I、+1,000I、+300I。</td></tr>
+<tr><td>50／30／10点券格</td><td>分别 +800I、+500I、+200I。</td></tr>
+<tr><td>小游戏、礼物、宝箱</td><td>小游戏 +600I；礼物、宝箱 +1,000I。</td></tr>
+<tr><td>好运神、土地公等</td><td>+3,000I。</td></tr>
+<tr><td>穷神、衰神、死神等</td><td>−3,000I。</td></tr>
+<tr><td>地雷、步行踩狗</td><td>−3 × (2,500I + 0.01M)。</td></tr>
+<tr><td>定时炸弹</td><td>−3,000I。</td></tr>
+</tbody></table></div>
+<p>这些是硬编码价值，不等于精确计算未来真实利润。例如加油站、住院导致的收入损失、控制公司的长期战略价值，都不可能由上述少量固定系数完整表示。</p>
+<h3>4.3 路障会不会被忽略？</h3>
+<p><strong>一般骰子决策不会。</strong> <code>stopIndex()</code> 会沿路线查找第一个路障，所有点数等于或超过它所在距离的掷骰，都按路障位置实际停下处理。遥控骰同样调用这套逻辑。</p>
+<div class="example">如果第4格放有路障，且第4格是你的收费地块：一颗骰子有 3/6 = 50% 的概率停在那里；两颗骰子有 33/36 ≈ 91.67%；三颗骰子有 215/216 ≈ 99.54%。电脑可能选择一颗骰子，或者用遥控骰掷1–3；机器娃娃等也可能清除路障，但困难 AI 的机器娃娃估值本身没有单独给路障加分。这就是路障非常有效但不能保证命中的原因。</div>
+<p>不过，并非所有估值函数都完全处理路障。储备函数扫描原路线，查封卡的概率以及部分针对对手的道具估分仍基于原始骰子落点分布。这是局部不一致，而不是全局忽略路障。</p>
+<h3>4.4 遥控骰什么时候值得用</h3>
+<p>AI 比较遥控骰 1–6 的最佳确定性落点与普通掷骰的最优期望，只有额外收益超过阈值才消耗道具：</p>
+<div class="formula">EV(最佳遥控点) − EV(最佳普通骰数) &gt; 3,000I + 0.02M</div>
+<div class="example">I = 2、M = 300,000，阈值就是 12,000。如果普通掷骰价值 −8,000，最好的遥控骰落点价值 +6,000，那么改善 14,000，AI 会倾向使用；如果改善仅 10,000，就继续普通掷骰。</div>
+<p class="src">源码：<a href="https://github.com/iam567/rich4-renew-app/blob/f951687af2d48bff5a1469e998707de913d93a32/game/src/core/smart-ai.ts#L35-L45">骰子分布</a><a href="https://github.com/iam567/rich4-renew-app/blob/f951687af2d48bff5a1469e998707de913d93a32/game/src/core/smart-ai.ts#L123-L149">路线</a><a href="https://github.com/iam567/rich4-renew-app/blob/f951687af2d48bff5a1469e998707de913d93a32/game/src/core/smart-ai.ts#L224-L314">落点估值、路障、骰数与遥控骰</a><a href="https://github.com/iam567/rich4-renew-app/blob/f951687af2d48bff5a1469e998707de913d93a32/game/src/core/game.ts#L1707-L1732">真正掷骰</a></p>
+</section>
+<section id="property">
+<h2>5. 地产：先占同街，再提高收费</h2>
+<p>困难 AI 对同一街道的地产具有明确偏好，因为普通土地的收费不是单个地块孤立计算：同一业主在同街的普通地产收费相加。所以踩中该业主其中一块地，可能触发整条街该业主的合计费用。既增加收费金额，也增加命中机会。</p>
+<ul><li>同街持有一块后，新购同街土地的资金留存阈值降到普通的60%。</li><li>落点价值中每一块已有同街地额外获得 1,500I 的奖励。</li><li>自己的地可以升级时，对升级后的费用增量评分，同街持有越多时还有比例加成。</li><li>盖房后有半个储备目标就可能建造，因此建设频率较高。</li></ul>
+<h3>5.1 大型建筑的固定偏好</h3>
+<p>标准地图的大型空地，AI 默认选择购物中心，而不是逐一比较旅馆、购物中心、加油站和研究所。这是固定选择函数，而不是一次实时比较。购物中心转盘平均倍率 3.5、能提升等级，也是它认为最有价值的收费设施。</p>
+<div class="table-wrap"><table><thead><tr><th>设施</th><th>AI 预计收费</th><th>潜在盲点</th></tr></thead><tbody><tr><td>旅馆</td><td>2.5 × 当前费率</td><td>1–4天随机结果；落点估值没有明确计入旅馆导致的全部停留机会成本。</td></tr><tr><td>购物中心</td><td>3.5 × 当前费率</td><td>1–6倍随机结果；仅使用均值，没有按每个倍率评估破产。</td></tr><tr><td>加油站</td><td>汽车：1,000 × 步数 × I；摩托：500 × 步数 × I；步行0</td><td>实际收费按骰子总步数，AI 估值传入路线实际停点距离；有路障时两者可能不一致。</td></tr><tr><td>研究所等</td><td>标准落点收费模型中不是主要收费设施</td><td>道具的长期收益没有完整建模。</td></tr></tbody></table></div>
+<div class="example">商城当前费率 10,000，AI 以35,000作为预计收费。假设它的 M 为40,000，转盘60,000、50,000两种结果都超过其货币余额；如果没有防御、融资等机制，条件破产风险约为 2/6，而该落点估值不会触发“预计费用超过 M”的最高惩罚。</div>
+<p class="src">源码：<a href="https://github.com/iam567/rich4-renew-app/blob/f951687af2d48bff5a1469e998707de913d93a32/game/src/core/smart-ai.ts#L172-L183">facilityFee()</a><a href="https://github.com/iam567/rich4-renew-app/blob/f951687af2d48bff5a1469e998707de913d93a32/game/src/core/smart-ai.ts#L238-L245">买建落点奖励</a><a href="https://github.com/iam567/rich4-renew-app/blob/f951687af2d48bff5a1469e998707de913d93a32/game/src/core/smart-ai.ts#L321-L340">买建和设施选择</a><a href="https://github.com/iam567/rich4-renew-app/blob/f951687af2d48bff5a1469e998707de913d93a32/game/src/core/game.ts#L1831-L1868">普通地买建</a><a href="https://github.com/iam567/rich4-renew-app/blob/f951687af2d48bff5a1469e998707de913d93a32/game/src/core/game.ts#L2066-L2098">真实设施收费</a></p>
+</section>
+<section id="fees">
+<h2>6. AI 如何知道过路费？玩家怎样查？</h2>
+<p>AI 不是从屏幕上识别价格，而是直接访问棋盘内存的数据结构。给定一个道路节点，它可以查土地所有者、等级、同街收费、联盟关系、物价指数、封地状态、神明和设施状态。</p>
+<h3>6.1 普通土地的实际收费结构</h3>
+<div class="formula">基础收费 = 同街同一业主的未乘指数普通土地收费之和 × I</div>
+<p>连锁店使用同一业主的连锁店数量 × 2,000I 的逻辑；存在联盟、涨价、神明修正等特殊情况时，付款会进一步变化。业主住院、坐牢、睡眠、梦游、离开棋盘或因特定状态无法收租时，AI 的费率模型可以作出免收判断。实际付款入口还可能受到免费卡、嫁祸卡、地图规则和额外倍率影响，因此它的预计值不是最终付款的绝对预测。</p>
+<h3>6.2 设施与公司费用模型</h3>
+<p>公司地块也有专门的估值分支，只有其他人控制公司且收费未被地图禁用时才估算支出。公司类别为1或4，预计收费是基础费率×3I；类别3取基础费率×已过天数；类别5/6按交通工具（摩托1倍、汽车2倍）×步数×费率×I，步行0；类别12按步数×费率×I；类别11固定2,000I。最后还应用神明的修正。这是 <code>fee()</code> 中的普通估价，并非所有地图的实际收费定义。</p>
+<h3>6.3 点地块显示的具体信息</h3>
+<div class="table-wrap"><table><thead><tr><th>点击对象</th><th>源码显示内容</th><th>须自己推算的内容</th></tr></thead><tbody>
+<tr><td>普通房地产</td><td>街道名、业主、房屋类型及等级、单块已拥有土地收费；空地显示基础地价。</td><td>同业主整条街合计；空地实际购买时的物价与建筑成本；联盟及状态修正。</td></tr>
+<tr><td>连锁店</td><td>街道、业主、连锁店、单店 2,000I × 该业主店数。</td><td>根据数量得到合计并考虑修正。</td></tr>
+<tr><td>旅馆／购物中心</td><td>名称、业主、建筑类型、等级、×当前费率。</td><td>转盘结果带来的实际费用分布。</td></tr>
+<tr><td>加油站</td><td>名称、业主、建筑类型、×1000。</td><td>交通工具、步数与物价指数。</td></tr>
+<tr><td>公司</td><td>控制者、公司名、剩余股份。</td><td>公司收费规则和持股情况。</td></tr>
+</tbody></table></div>
+<div class="example"><strong>例：</strong>一条街上某电脑有3栋普通地产，各自显示收费5,000（已计物价指数）。在没有其他修正的情况下，踩中其中任何一栋就可能缴纳15,000，而不是5,000。玩家必须把同街同业主地块全部计入。AI 会直接调用合计方法，所以更容易避险。</div>
+<p>这属于明显的<strong>信息处理优势</strong>：它可以快速读取完整状态并计算未来路线，而人类通常要逐块看。但这与让骰子预先变成有利点数，是两种不同性质的优势。</p>
+<p class="src">源码：<a href="https://github.com/iam567/rich4-renew-app/blob/f951687af2d48bff5a1469e998707de913d93a32/game/src/ui/map-info.ts#L121-L150">地图点击信息</a><a href="https://github.com/iam567/rich4-renew-app/blob/f951687af2d48bff5a1469e998707de913d93a32/game/src/core/smart-ai.ts#L152-L208">费用估计</a><a href="https://github.com/iam567/rich4-renew-app/blob/f951687af2d48bff5a1469e998707de913d93a32/game/src/core/game.ts#L1876-L1906">实际收费基础</a><a href="https://github.com/iam567/rich4-renew-app/blob/f951687af2d48bff5a1469e998707de913d93a32/game/src/core/game.ts#L1936-L2000">收费事件</a></p>
+</section>
+<section id="stocks">
+<h2>7. 股市：利用闲钱，而非预测未来</h2>
+<p>困难模式在金融层有两部分：为资金安全而紧急卖出；资金充裕时，调用原版风格的股票算法。地狱模式另有自己的交易策略，不能混淆。</p>
+<h3>7.1 买入</h3>
+<ul><li>常规买入有随机触发门槛（约1/3），还会检查市场开市、角色目标持股比例、借款是否临近到期、可用银行资金等。</li><li>预算与目标股票市值比例有关：目标比例作用于货币加股票市值的总和，买入金额受银行余额限制。</li><li>排除停牌、涨停或无可买额度等情况；给公司股的盈利、市价低于资产净值、董事长竞争等信号加分。</li><li>对非公司股使用趋势、历史动态、经营周期等信号；排序后仍有随机过滤，不是每次都买第一名。</li><li>公司股通常要求银行存款超过20,000I，非公司股更高（30,000I）。折价达到15%或30%等条件，会获得额外评分。</li></ul>
+<h3>7.2 卖出</h3>
+<ul><li>正常卖出也有随机触发条件，结合成本、亏损、价格溢价、价格运动、公司控制权与现金需求评估。</li><li>紧急还贷时可重复卖出，直到覆盖约1.1倍债务或没有可卖候选。</li><li>保护性卖股会从市值最大的持仓整笔卖出，尽量将 M 提升至1.2R，不考虑是否卖在长期最佳点。</li></ul>
+<h3>7.3 角色性格的影响</h3>
+<p>目标持股比例不是股票占总资产的比例，而是相对于货币加股票市值的比例。初始现金比例与相同初始总资金并不矛盾。困难 AI 仍使用角色配置。</p>
+<div class="table-wrap"><table><thead><tr><th>角色</th><th>初始现金比例（电脑）</th><th>目标股票比例</th></tr></thead><tbody>
+<tr><td>沙隆巴斯</td><td>40%</td><td>45%</td></tr><tr><td>糖糖</td><td>40%</td><td>35%</td></tr><tr><td>约翰乔</td><td>50%</td><td>30%</td></tr><tr><td>钱夫人</td><td>60%</td><td>30%</td></tr><tr><td>莎拉公主</td><td>70%</td><td>30%</td></tr><tr><td>阿土伯</td><td>40%</td><td>25%</td></tr><tr><td>宫本宝藏</td><td>50%</td><td>20%</td></tr><tr><td>乌咪</td><td>60%</td><td>20%</td></tr><tr><td>小丹尼</td><td>55%</td><td>15%</td></tr><tr><td>忍太郎</td><td>70%</td><td>0%</td></tr><tr><td>孙小美</td><td>50%</td><td>0%</td></tr><tr><td>金贝贝</td><td>80%</td><td>0%</td></tr>
+</tbody></table></div>
+<div class="warn"><strong>已确认的一处不对称：</strong>普通玩家股票交易入口会阻止跌停卖出，常规股票 AI 也筛掉跌停股票。但智能 AI 的紧急储备卖股路径只排除了停牌等情况，直接调用底层 sell，没有同样的跌停检查，因此在相关条件下可以绕开普通玩家卖股限制（中级也走这条保护性卖股路径）。这是值得报告的实现漏洞，不等于它所有股票交易都作弊。</div>
+<p class="src">源码：<a href="https://github.com/iam567/rich4-renew-app/blob/f951687af2d48bff5a1469e998707de913d93a32/game/src/core/modules/stocks.ts#L694-L825">股票常规买卖算法</a><a href="https://github.com/iam567/rich4-renew-app/blob/f951687af2d48bff5a1469e998707de913d93a32/game/src/core/modules/stocks.ts#L575-L588">底层卖出</a><a href="https://github.com/iam567/rich4-renew-app/blob/f951687af2d48bff5a1469e998707de913d93a32/game/src/core/modules/stocks.ts#L912-L928">玩家卖出限制</a><a href="https://github.com/iam567/rich4-renew-app/blob/f951687af2d48bff5a1469e998707de913d93a32/game/src/core/smart-ai.ts#L427-L445">保护性卖股</a><a href="https://github.com/iam567/rich4-renew-app/blob/f951687af2d48bff5a1469e998707de913d93a32/game/src/core/characters.ts#L18-L31">角色配置</a></p>
+</section>
+<section id="cards">
+<h2>8. 主动卡片：哪些情况下 AI 才会出牌</h2>
+<p>困难 AI 不是攒满卡就乱用。它枚举当前持有、符合目标条件的卡片，计算净得分并与其他卡和道具一起排序。所有公式中的固定扣分可以理解为“消耗一张卡片的机会成本”。得分必须大于零，而且不保证立刻使用：可能存在更高分行动。</p>
+<p>下面的 <strong>w</strong> 表示对手权重，最高总资产的对手为1.5，其他对手为1。许多卡片只评估 AI 周边 440 × 440 世界坐标范围内的目标，而非整张地图。</p>
+<h3>8.1 金钱与抢夺</h3>
+<div class="table-wrap"><table><thead><tr><th>卡片</th><th>源码估分／条件</th><th>反制和学习点</th></tr></thead><tbody>
+<tr><td>均富卡</td><td>所有存活玩家的平均现金 − 自己现金 − 15,000I。</td><td>现金远高于其余玩家时，小心被均富；银行余额不直接进入这个公式。</td></tr>
+<tr><td>均贫卡</td><td>(对手现金 − 自己现金) × 0.5 × w − 10,000I。</td><td>会寻找可见范围内的富裕现金目标。保持合理现金和存款分配。</td></tr>
+<tr><td>查税卡</td><td>对手现金 × 0.2 × w × 防守因子 − 5,000I；目标有免费或嫁祸卡时因子为0.3，否则1。</td><td>防御卡本身能降低成为查税目标的估分，但不是完全免疫。</td></tr>
+<tr><td>抢夺卡</td><td>寻找对手持有的最高商店点券价格的物品（排除时光机等非候选）；得分 = 点券价 × 60I × w − 2,500I。</td><td>AI 按标价，而非按当前组合战略价值判断。它可能抢昂贵物品而不是最关键的遥控骰。</td></tr>
+</tbody></table></div>
+<div class="example">I=1，AI现金20,000，领先者现金80,000：均贫估分 = (80,000−20,000)/2×1.5−10,000 = 35,000。查税若无防御卡得分19,000；若有免费或嫁祸卡，仅2,200。它更可能先均贫，再重新评估其他动作。</div>
+<h3>8.2 地产攻防</h3>
+<p>对普通地产的过路费变化 Δ，AI 假设未来粗略还有两次收费机会：己方收益为 2Δ；对手收益变化按 −2 × 0.8 × w × Δ 计算。这里 0.8 是对损害敌方收益的折算，不是实际收费折扣。</p>
+<div class="table-wrap"><table><thead><tr><th>卡片</th><th>策略</th><th>玩家要注意</th></tr></thead><tbody>
+<tr><td>购地卡</td><td>必须站在敌方地产、现金足够，且买后 M ≥ 0.5R；以转入手中的收费和同街收益估分，扣通胀价差与3,000I。</td><td>很适合补齐同街地产，但仍受流动性限制。</td></tr>
+<tr><td>换地卡／换屋卡</td><td>比较当前地块与可见范围的同类型目标，估算交换前后地块价值和同街奖金；扣3,000I。</td><td>可以将低价值地产换成高价值地产，或者保留位置交换建筑等级。实际使用还受规则限制。</td></tr>
+<tr><td>天使卡</td><td>遍历可见街道内所有可升级的非连锁店，对每位业主算过路费增量，合计减4,000I；己方设施另有单独估分。</td><td>它知道给混合产权的街道升级会使对手获益，不是只看自己的房子。</td></tr>
+<tr><td>恶魔卡</td><td>把街上所有业主的建筑降为基础状态，按己方损失、敌方损失的净额减8,000I。</td><td>自己集中升级而 AI 没有同街产权时，更容易遭到恶魔卡打击。</td></tr>
+<tr><td>怪兽卡／拆除卡</td><td>分别估计单个建筑拆到底或降一级所减少的敌方收费，扣4,000I或2,000I。</td><td>高等级高收费建筑是非常自然的目标。</td></tr>
+<tr><td>涨价卡</td><td>同街己方基础收费之和 − 1.5 × 对手基础收费之和 − 8,000I。</td><td>优先完整控制的高租金街道；同时抬高未来几天敌手风险。</td></tr>
+<tr><td>查封卡</td><td>最大骰数下命中街道概率 × 预计费用 × 1.5；费用大于 M 时额外 + 概率 × 50,000I；最后扣3,000I。</td><td>用来穿越自己的危险债务区，不只是攻击别人。该概率估算未完全处理路障及骰数变化。</td></tr>
+</tbody></table></div>
+<div class="example">若领先者一条街拥有两栋可升级房产，合计升级会提高收费10,000，而 AI 自己的建筑升级只增加5,000，则天使卡的净价值约为 2×5,000 − 2×0.8×1.5×10,000 − 4,000I。I=1 时为 −18,000，不会为这个候选用卡。</div>
+<h3>8.3 移动控制与状态攻击</h3>
+<div class="table-wrap"><table><thead><tr><th>卡片</th><th>估分逻辑</th><th>观察</th></tr></thead><tbody>
+<tr><td>停留卡</td><td>对方站在 AI 自己的收费地产上时：该次收费 × w − 3,000I；也可对自己用，价值为原地价值 − 最优掷骰期望 − 3,000I。</td><td>敌手已经付过一次高额租金，仍可能被要求停留再付。玩家可用同样策略。</td></tr>
+<tr><td>冬眠卡</td><td>R − 0.4M。</td><td>当危险储备相对于货币余额很大时，用其他玩家睡眠的规则来免付其收费。</td></tr>
+<tr><td>梦游卡</td><td>敌方总资产／己方总资产 × w × 4,000I − 3,000I。</td><td>会避开持有复仇卡或免罪卡的目标；还检查目标是否已睡眠。</td></tr>
+<tr><td>陷害卡</td><td>敌方总资产／己方总资产 × w × 5,000I − 3,000I。</td><td>同样避开持有复仇卡或免罪卡的目标；针对资产高的对手。</td></tr>
+<tr><td>送神符、请神符、红卡、黑卡、乌龟卡、改建卡</td><td>复用基础 AI 的单卡判断；满足条件时通常赋固定 2,500I 的候选分。</td><td>不像上述重点卡片拥有同等细致的独立估值。</td></tr>
+</tbody></table></div>
+<p>普通困难的主动候选列表中没有专门为拍卖卡、转向卡、同盟卡设计的常规估分分支；某些特殊模式另有扩展。不能据此断言这些卡永远不能由任何 AI 路径使用，也不应套用地狱模式的乌龟卡与土地公组合。</p>
+<p class="src">源码：<a href="https://github.com/iam567/rich4-renew-app/blob/f951687af2d48bff5a1469e998707de913d93a32/game/src/core/smart-ai.ts#L549-L600">范围与攻防权重</a><a href="https://github.com/iam567/rich4-renew-app/blob/f951687af2d48bff5a1469e998707de913d93a32/game/src/core/smart-ai.ts#L604-L747">全部主要主动卡片评分</a><a href="https://github.com/iam567/rich4-renew-app/blob/f951687af2d48bff5a1469e998707de913d93a32/game/src/core/smart-ai.ts#L837-L848">交换估值</a><a href="https://github.com/iam567/rich4-renew-app/blob/f951687af2d48bff5a1469e998707de913d93a32/game/src/core/modules/cards.ts#L37-L68">卡片清单</a></p>
+</section>
+<section id="defense">
+<h2>9. 被动卡片：为什么电脑总在关键时刻省钱</h2>
+<h3>9.1 免费卡公式</h3>
+<div class="formula">使用条件：fee &gt; M　或　fee ≥ max(12,000I, 0.12M)</div>
+<p>AI 会为足以破产或占其资金显著比例的支出免费。普通高收费不一定值得免费；固定下限随物价指数增长。</p>
+<div class="example">I=1，M=100,000，免费阈值为12,000；M=1,000,000时，阈值变成120,000。一个有足够资金的电脑可能照付40,000而保留免费卡。若 fee 超过 M，则进入紧急免费条件；前提是它持有卡且引擎允许用在该事件。</div>
+<h3>9.2 嫁祸卡</h3>
+<p>用于收费时，与免费卡采用相同伤害阈值；若可选择收款人本身，默认让其承担，结果相当于免付收费。如果资产最高的敌人不同于收款人，并且比收款人更富，或其货币余额低于该笔收费，可能将费用转移给该敌人使其受重创。普通惩罚偏向资产最高对手，查税类伤害另需满足自身现金20%大于4,000I。目标还受事件是否允许及范围约束。</p>
+<h3>9.3 免罪、复仇与防守威慑</h3>
+<p>免罪卡和复仇卡的具体触发仍由共享卡片规则控制。但困难 AI 在评估梦游或陷害卡时会主动跳过持有这两张防御卡的对手。因此单纯<strong>保留</strong>防御卡就可能阻止某些攻击被选中，比防御发生后才反击更高效。不要以此类推全部攻击都会被吓退。</p>
+<div class="note">实战：免费卡、嫁祸卡和免罪卡都具有很高的选择权价值。不要因为当前费用较小就急着消耗；目标应该是避免破产、阻止长时间失去行动或收租权、保护一条高价值街道。</div>
+<p class="src">源码：<a href="https://github.com/iam567/rich4-renew-app/blob/f951687af2d48bff5a1469e998707de913d93a32/game/src/core/smart-ai.ts#L451-L474">useFreeCard() 与 frameTarget()</a><a href="https://github.com/iam567/rich4-renew-app/blob/f951687af2d48bff5a1469e998707de913d93a32/game/src/core/smart-ai.ts#L698-L713">梦游／陷害目标选择</a></p>
+</section>
+<section id="tools">
+<h2>10. 道具和商店采购策略</h2>
+<h3>10.1 道具估值</h3>
+<div class="table-wrap"><table><thead><tr><th>道具</th><th>AI 怎样使用</th><th>策略意义</th></tr></thead><tbody>
+<tr><td>汽车、摩托车</td><td>步行升级汽车 +6,000I，摩托车 +5,000I；摩托换汽车 +4,000I。</td><td>车不仅增加速度，更增加对落点概率分布的选择权。</td></tr>
+<tr><td>路障</td><td>寻找前方己方高收费地产，按敌手到达概率 × 收费 × 对手权重估分；也可能用在自己安全位置阻止进入危险区，扣2,500I。</td><td>放在贵地比空地更有价值；可主动逼停。</td></tr>
+<tr><td>地雷</td><td>按对手的最大骰数落点分布估计命中，避开自身未来路线，扣1,200I。</td><td>用概率布雷，不是在任意格子随机放置。</td></tr>
+<tr><td>机器娃娃</td><td>估计前方最多9格危险物造成的潜在损失，再决定清除。</td><td>地雷、坏神等会触发清除估分，路障本身不计入该候选的危险分；如果同时清理其他障碍则可能顺带清除路障。</td></tr>
+<tr><td>机器工人</td><td>选择能创造最多未来收费增量的建设目标，扣1,000I。</td><td>投资高收益建筑而非机械随机建造。</td></tr>
+<tr><td>飞弹、核子飞弹</td><td>评估可攻击道路位置和范围，尽量避免伤到自己；考虑敌方状态损失及己方损失，分别扣5,000I、15,000I。</td><td>并不总受普通可见范围限制；破坏高价值对手的行动。</td></tr>
+<tr><td>定时炸弹、传送机、工程车</td><td>沿用基础策略，符合条件时固定估值约2,000I。</td><td>缺少较深的组合搜索。</td></tr>
+<tr><td>遥控骰子</td><td>放在主动行动之后评估，以确定性落点优势判断消耗。</td><td>见第4节公式，是电脑最优先采购的普通道具。</td></tr>
+</tbody></table></div>
+<h3>10.2 商店采购的完整优先级</h3>
+<p>困难 AI 与人类使用同一货架和点券价格，并受商品是否有货、点券余额、库存和平时卡片上限限制。优先列表不是全部物品的相对真实价值，而是固定购买顺序。括号为该物品目标持有上限（不是购买数量）。</p>
+<div class="table-wrap"><table><thead><tr><th>顺位</th><th>名称</th><th>点券</th><th>目标上限</th><th>用途</th></tr></thead><tbody>
+<tr><td>1</td><td>遥控骰子</td><td>30</td><td>4</td><td>确定性控制落点</td></tr><tr><td>2</td><td>汽车</td><td>150</td><td>1</td><td>更多骰数；已有或使用时跳过</td></tr><tr><td>3</td><td>免费卡</td><td>25</td><td>2</td><td>抵御危险支出</td></tr><tr><td>4</td><td>免罪卡</td><td>25</td><td>1</td><td>防止部分状态攻击</td></tr><tr><td>5</td><td>查封卡</td><td>35</td><td>2</td><td>压制危险收费区</td></tr><tr><td>6</td><td>嫁祸卡</td><td>40</td><td>1</td><td>免除或转移重大损失</td></tr><tr><td>7</td><td>停留卡</td><td>20</td><td>2</td><td>逼迫重复付费或自己避险</td></tr><tr><td>8</td><td>路障</td><td>30</td><td>3</td><td>强制停在关键格</td></tr><tr><td>9</td><td>恶魔卡</td><td>180</td><td>1</td><td>打击整街地产</td></tr><tr><td>10</td><td>天使卡</td><td>160</td><td>1</td><td>大范围升级</td></tr><tr><td>11</td><td>陷害卡</td><td>20</td><td>1</td><td>控制敌方行动</td></tr><tr><td>12</td><td>换屋卡</td><td>20</td><td>1</td><td>交换建筑价值</td></tr><tr><td>13</td><td>换地卡</td><td>25</td><td>1</td><td>重整产权</td></tr><tr><td>14</td><td>怪兽卡</td><td>60</td><td>1</td><td>拆除高价值建筑</td></tr><tr><td>15</td><td>飞弹</td><td>100</td><td>2</td><td>范围控制</td></tr><tr><td>16</td><td>购地卡</td><td>35</td><td>1</td><td>夺取地产</td></tr><tr><td>17</td><td>查税卡</td><td>35</td><td>1</td><td>降低敌手现金</td></tr><tr><td>18</td><td>地雷</td><td>25</td><td>2</td><td>概率陷阱</td></tr><tr><td>19</td><td>拆除卡</td><td>15</td><td>1</td><td>低成本减少收费</td></tr><tr><td>20</td><td>机器娃娃</td><td>15</td><td>1</td><td>清障</td></tr><tr><td>21</td><td>抢夺卡</td><td>25</td><td>1</td><td>夺取卡片与道具</td></tr>
+</tbody></table></div>
+<p><strong>可借鉴之处：</strong>把30点的遥控骰、20点的停留卡、25点的免费卡视为基本战略库存，通常比开局耗尽点券买一张昂贵攻击卡更稳健。AI 的列表本身也不是全局最优，例如摩托车没有出现在普通困难固定愿望清单中，即使它有明确的使用估分。</p>
+<p class="src">源码：<a href="https://github.com/iam567/rich4-renew-app/blob/f951687af2d48bff5a1469e998707de913d93a32/game/src/core/smart-ai.ts#L482-L509">商店购买</a><a href="https://github.com/iam567/rich4-renew-app/blob/f951687af2d48bff5a1469e998707de913d93a32/game/src/core/smart-ai.ts#L756-L823">普通道具估值</a><a href="https://github.com/iam567/rich4-renew-app/blob/f951687af2d48bff5a1469e998707de913d93a32/game/src/core/smart-ai.ts#L852-L895">范围攻击及价格、采购顺序</a></p>
+</section>
+<section id="fairness">
+<h2>11. 困难 AI 是否作弊？</h2>
+<p>以下区分数值作弊、信息优势、规则不对称与单纯策略能力。</p>
+<div class="table-wrap"><table><thead><tr><th>检查项目</th><th>静态源码发现</th></tr></thead><tbody>
+<tr><td>初始资金</td><td><span class="yes">无额外难度资金证据。</span>同一初始总资金设置，电脑按照角色现金比例分配，人类通常一半现金一半存款。构造阶段点券为0；后续配发需按模式区分。</td></tr>
+<tr><td>骰子结果</td><td><span class="yes">未发现困难难度修改普通随机骰点。</span>骰子由共享随机流程产生；聪明选骰数或使用遥控骰不等于操纵随机数。</td></tr>
+<tr><td>过路费、价格、存款利率</td><td><span class="yes">未发现普通标准规则下困难独享数值倍数。</span>同一引擎收费、购建、计息。</td></tr>
+<tr><td>查询地图、对手状态</td><td><span class="caution">信息优势。</span>直接访问棋盘、各玩家持卡与资产状态、股票内部指标；人类需要界面查询或人工计算，不能断言所有内部指标都有相同的界面可见性。</td></tr>
+<tr><td>免费、嫁祸、停留等卡</td><td><span class="yes">策略优势。</span>持有相应卡并按盈利、风险阈值择机使用。并非无卡免付。</td></tr>
+<tr><td>初始与后续商店购买</td><td><span class="yes">普通采购遵循商品和点券约束。</span>清单中目标上限不是免费发放数量。</td></tr>
+<tr><td>跌停卖股</td><td><span class="no">确认规则检查不对称。</span>紧急储备卖股绕过玩家交易入口的跌停检查，详见第7节。</td></tr>
+<tr><td>人类优先攻击</td><td><span class="yes">普通困难没有身份优先。</span>领先者加权、协同模式和地狱专属规则需要区分。</td></tr>
+</tbody></table></div>
+<div class="warn">结论不是“绝对公平”或“所有方面都作弊”。目前最明确的实现不对称是保护性卖股的跌停检查缺失；另有显著信息处理优势。没有执行随机种子对照、长时间模拟或原版 PC 反汇编，因此不能给出全代码无作弊保证。</div>
+<p class="src">源码：<a href="https://github.com/iam567/rich4-renew-app/blob/f951687af2d48bff5a1469e998707de913d93a32/game/src/core/game.ts#L552-L578">初始资金</a><a href="https://github.com/iam567/rich4-renew-app/blob/f951687af2d48bff5a1469e998707de913d93a32/game/src/core/game.ts#L1707-L1732">普通摇骰</a><a href="https://github.com/iam567/rich4-renew-app/blob/f951687af2d48bff5a1469e998707de913d93a32/game/src/core/game.ts#L1288-L1294">计息</a><a href="https://github.com/iam567/rich4-renew-app/blob/f951687af2d48bff5a1469e998707de913d93a32/game/src/core/smart-ai.ts#L427-L445">紧急卖股</a><a href="https://github.com/iam567/rich4-renew-app/blob/f951687af2d48bff5a1469e998707de913d93a32/game/src/core/modules/stocks.ts#L912-L928">玩家交易</a></p>
+</section>
+<section id="counter">
+<h2>12. 怎样有效反制困难模式</h2>
+<p>不需要和电脑比谁算得快，应该利用它近似估值及贪心决策的局限。下面是从源码推导出的实战思路，而不是通过大量对局验证的获胜率排名。</p>
+<h3>12.1 把连续风险变成一次风险模型无法覆盖的组合</h3>
+<p>它的储备依据是前方<strong>最大单次费用</strong>，没有直接求两回合累计收费。让自己的高租金街道形成连续危险区，比只拥有一个昂贵地块更容易耗尽对手货币。停留卡可以在敌手已停在自己地产时制造第二次收费；涨价卡则会改变它之前预期的费用。注意它之后仍可能用卡、卖股或清障。</p>
+<h3>12.2 利用房地产的协同收益，但不要过度集中风险</h3>
+<p>优先集中购买同街土地，提升收费覆盖面；有机会用天使卡整体升级。若 AI 手持恶魔卡，尽量不要把全部建设资金压在单条街，更不要在高风险区把可用货币耗尽。用查封、嫁祸、免费卡保护自己的行进路线，而不是无脑拆房。对于购物中心，AI 用3.5倍费率作为风险估算，可以利用高随机尾部，但仍会受到幸运结果、卡片和其他融资保护影响。</p>
+<h3>12.3 先拆保险，再逼停收费</h3>
+<ol><li>观察资金、目标所在位置、现有状态及防御卡（以界面允许查看的信息为准）。</li><li>如果当前费用很高但 AI 有免费卡、嫁祸卡，直接制造昂贵收费可能只是消耗它的保险，未必击穿资金。</li><li>可考虑用低成本控制卡、拆除关键保障、提高收费区危险，或者先逼它消耗防御卡再创造第二次收费机会。</li><li>针对只剩少量货币、附近有高价街道的对手，用路障瞄准前方己方地块；优先考虑骰数分布，不能假定路障必命中。</li><li>当对手已在己方高收费地块时，考虑停留卡；它在停留前仍可能采取保护措施。</li></ol>
+<div class="note">关键：不要把卡片孤立估值。用遥控骰到商店补给、在合适位置夺取地产、涨价、路障与停留卡的组合，往往比单张最高标价卡更有战略价值。每个环节须符合实际使用范围和回合顺序。</div>
+<h3>12.4 防守时保留威慑，进攻时利用 AI 的目标权重</h3>
+<p>免罪卡、复仇卡能让梦游或陷害候选跳过你。点券有限时保留这类可阻止失去行动的工具。同时，如果另一个电脑资产最高，它会成为多个攻防评分的1.5倍目标，可等待对手相互消耗；不要为短暂资产排名领先而冒不必要的破产风险。</p>
+<h3>12.5 让自己的决策比它多看一层</h3>
+<div class="table-wrap"><table><thead><tr><th>AI 的局限</th><th>玩家的改进</th></tr></thead><tbody>
+<tr><td>单步期望值</td><td>考虑这次停下来后下一回合能去哪里，以及谁会在你回合前行动。</td></tr>
+<tr><td>最大单次储备</td><td>把未来两三次高费用的可能组合相加；必要时保留更多钱。</td></tr>
+<tr><td>估算设施均值</td><td>直接计算随机转盘超过当前资金的概率，而非只看平均。</td></tr>
+<tr><td>先用最高分的卡</td><td>推演两三张的联动；可以为未来更大收益留卡，不必每回合使用。</td></tr>
+<tr><td>固定商店顺序</td><td>针对地图、持卡、附近危险、对手流动性即时调整购买清单。</td></tr>
+<tr><td>粗略未来两次收费</td><td>看路网流量、同街产权、对手预计路线和剩余游戏时间，评估实际投资回报。</td></tr>
+<tr><td>固定购物中心偏好</td><td>根据地区交通工具、对手风险以及建筑策略选设施。</td></tr>
+<tr><td>现金型攻击</td><td>合理减少闲置现金，同时确保下一次买卖所需现金和整体流动性。</td></tr>
+</tbody></table></div>
+</section>
+<section id="checklist">
+<h2>13. 玩家每回合的检查表</h2>
+<p>可以把困难 AI 的强项变成自己的一套简化决策流程：</p>
+<ol>
+<li><strong>看资金：</strong>现金 + 存款能否承担前方高租金？如果连续踩中两次又如何？股票是否可及时变现？</li>
+<li><strong>看路线：</strong>步行前6格，摩托前12格，汽车前18格；尤其看同街合计收费和当前路障。</li>
+<li><strong>检查危险尾部：</strong>购物中心最高倍率、涨价、路障、敌人可能使用停留卡的风险。</li>
+<li><strong>比较骰数：</strong>危险地块落在中间点数时，多骰不一定安全；先圈出破产格，再看相应骰数命中概率。</li>
+<li><strong>检查商机：</strong>能否获得同街产权、使用购地或换地卡、升级多块地产？</li>
+<li><strong>检查组合：</strong>别急着用昂贵卡，先找能串联提高收益的卡片和道具，留足免费与免罪。</li>
+<li><strong>后掷骰：</strong>如果遥控骰能避开灾难、补齐一条街、获得关键点券或神明，才值得消耗它。</li>
+</ol>
+<div class="note"><strong>最值得学机器的地方：</strong>始终对过路费和破产风险做数值判断。<strong>最重要的超越机器的地方：</strong>预测下一回合的状态变化、对手的反击，以及多步策略的联合价值。</div>
+</section>
+<section id="sources">
+<h2>14. 源码索引与审查边界</h2>
+<p>本报告基于 GitHub 项目 <a href="https://github.com/iam567/rich4-renew-app">rich4-renew-app</a> 下载后检查的 TypeScript 源码。固定 commit：<code>f951687af2d48bff5a1469e998707de913d93a32</code>。文档离线可读，链接需联网查阅。</p>
+<div class="table-wrap"><table><thead><tr><th>源码位置</th><th>阅读重点</th></tr></thead><tbody>
+<tr><td><a href="https://github.com/iam567/rich4-renew-app/blob/f951687af2d48bff5a1469e998707de913d93a32/game/src/core/smart-ai.ts">core/smart-ai.ts</a></td><td>困难和其他智能难度的核心；资金、骰子、卡片、道具、商店、对手权重。</td></tr>
+<tr><td><a href="https://github.com/iam567/rich4-renew-app/blob/f951687af2d48bff5a1469e998707de913d93a32/game/src/core/game.ts">core/game.ts</a></td><td>难度开关、初始状态、回合调度、实际收费、买地盖房、随机骰子。</td></tr>
+<tr><td><a href="https://github.com/iam567/rich4-renew-app/blob/f951687af2d48bff5a1469e998707de913d93a32/game/src/core/modules/stocks.ts">core/modules/stocks.ts</a></td><td>股票市场、原版风格 AI 买卖、交易规则。</td></tr>
+<tr><td><a href="https://github.com/iam567/rich4-renew-app/blob/f951687af2d48bff5a1469e998707de913d93a32/game/src/core/modules/cards.ts">core/modules/cards.ts</a></td><td>卡片定义、适用条件、触发和效果实现。</td></tr>
+<tr><td><a href="https://github.com/iam567/rich4-renew-app/blob/f951687af2d48bff5a1469e998707de913d93a32/game/src/core/modules/tools.ts">core/modules/tools.ts</a></td><td>道具定义、商店、实际使用。</td></tr>
+<tr><td><a href="https://github.com/iam567/rich4-renew-app/blob/f951687af2d48bff5a1469e998707de913d93a32/game/src/core/modules/objects.ts">core/modules/objects.ts</a></td><td>路障、地雷、神明、道具与走格事件。</td></tr>
+<tr><td><a href="https://github.com/iam567/rich4-renew-app/blob/f951687af2d48bff5a1469e998707de913d93a32/game/src/ui/map-info.ts">ui/map-info.ts</a></td><td>点击具体地产或设施后显示的内容。</td></tr>
+<tr><td><a href="https://github.com/iam567/rich4-renew-app/blob/f951687af2d48bff5a1469e998707de913d93a32/game/src/core/characters.ts">core/characters.ts</a></td><td>角色现金比例、股票比例与性格参数。</td></tr>
+</tbody></table></div>
+<h3>方法与限制</h3>
+<ul><li>范围：普通单人、标准回合制与常规地图规则、困难难度（aiLevel=2）。不是当年的原版 PC 游戏，也不是对所有地图或模式的通用分析。</li><li>静态检查：阅读真实源码和函数调用，提炼条件、估分公式及共享引擎规则。未运行游戏、未采样随机骰子、未进行对战模拟或测试实际胜率。</li><li>报告中的数字例子由公式推导，非真实游戏日志。“玩家反制”是基于模型局限的建议，不是已证实必胜的漏洞利用方法。</li><li>固定源码版本以便复核；其他版本、补丁、特殊地图、自定义规则、地狱、挑战、合作或即时模式可能有不同逻辑。</li></ul>
+<a class="top" href="#top">返回顶部 ↑</a>
+</section>
+<footer>大富翁4重制版 · 困难 AI 策略研究　|　基于开源代码的独立解读，非官方攻略。</footer>
+</main></body></html>
